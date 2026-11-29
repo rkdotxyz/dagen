@@ -5,12 +5,17 @@
   shape Google expects, and that's testable without any network. The
   bottom half makes the actual requests.
 
-  Dagen writes to your MAIN calendar ("primary") and only ever touches
-  events it made. Each event carries the task's id in a hidden field, so
-  the app can always recognise its own work.
+  Each event Dagen makes carries the task's id in a hidden field, so the
+  app can always recognise its own work.
 
   Since Phase 9 it also reads: what changed in your own calendar, and
-  what else is booked on the day you're looking at.
+  what else is booked on the day you're looking at. Since the Areas
+  rework each Area can send to its own calendar, and events Dagen didn't
+  make can be edited too (patchEvent, moveEvent).
+
+  Dagen writes to the calendar each task's Area names (your MAIN calendar,
+  "primary", unless an Area says otherwise) and only ever touches events
+  it made, or ones you edit in Dagen yourself.
 */
 
 import { shiftStart } from './dates.js'
@@ -30,26 +35,27 @@ export function localTimeZone() {
   return Intl.DateTimeFormat().resolvedOptions().timeZone
 }
 
-// A task as Google wants it. Google's dateTime wants seconds too, hence
-// the ":00" on the end of our "2026-10-05T18:00".
-export function toEvent(task, category, timeZone = localTimeZone()) {
+// A task as Google wants it. `look` is how its Area dresses it
+// (calendarSync.js lookFor): the title with any prefix, and the colour.
+// Google's dateTime wants seconds too, hence the ":00" on the end of our
+// "2026-10-05T18:00".
+export function toEvent(task, look, timeZone = localTimeZone()) {
   return {
-    // The tilde marks a time that may still move, exactly as in the app.
-    summary: task.tentative ? `~ ${task.title}` : task.title,
+    summary: look.summary,
 
     start: { dateTime: `${task.start}:00`, timeZone: timeZone },
     end: { dateTime: `${shiftStart(task.start, task.durationMin)}:00`, timeZone: timeZone },
 
-    // The category's colour, by Google's own number.
-    colorId: category.googleColorId,
+    // The Area's colour, by Google's own number. No Area, no colour: the
+    // event takes its calendar's.
+    ...(look.colorId ? { colorId: look.colorId } : {}),
 
     // "transparent" means shown as Free: a tentative task shouldn't stop
     // anyone booking that slot through your booking page.
     transparency: task.tentative ? 'transparent' : 'opaque',
 
     // Hidden on the event, invisible in the Calendar interface. This is
-    // the thread back to the task, and how Phase 9 will recognise which
-    // events are ours.
+    // the thread back to the task, and how Dagen recognises its own.
     extendedProperties: { private: { dagenTaskId: task.id } },
   }
 }
@@ -81,11 +87,11 @@ async function request(token, url, options = {}) {
   return response.json()
 }
 
-// Makes the event and hands back the id Google gave it.
-export async function createEvent(token, task, category) {
-  const event = await request(token, eventsUrl(), {
+// Makes the event in that calendar and hands back the id Google gave it.
+export async function createEvent(token, calendarId, task, look) {
+  const event = await request(token, eventsUrl(calendarId), {
     method: 'POST',
-    body: JSON.stringify(toEvent(task, category)),
+    body: JSON.stringify(toEvent(task, look)),
   })
 
   return event?.id ?? null
@@ -93,24 +99,48 @@ export async function createEvent(token, task, category) {
 
 // Replaces the event's details. PUT rather than PATCH: we always send
 // the whole event, so there's nothing left over from an older version.
-export async function updateEvent(token, eventId, task, category) {
-  return request(token, `${eventsUrl()}/${eventId}`, {
+export async function updateEvent(token, calendarId, eventId, task, look) {
+  return request(token, `${eventsUrl(calendarId)}/${eventId}`, {
     method: 'PUT',
-    body: JSON.stringify(toEvent(task, category)),
+    body: JSON.stringify(toEvent(task, look)),
   })
 }
 
-export async function deleteEvent(token, eventId) {
-  return request(token, `${eventsUrl()}/${eventId}`, { method: 'DELETE' })
+export async function deleteEvent(token, calendarId, eventId) {
+  return request(token, `${eventsUrl(calendarId)}/${eventId}`, { method: 'DELETE' })
+}
+
+// ---- events Dagen didn't make ----
+//
+// Events from the calendars you enabled can be edited in Dagen too. Only
+// what the form changes is sent (PATCH): the title and the time. Anything
+// else on the event (guests, a description) is left as it is.
+export async function patchEvent(token, calendarId, eventId, { title, start, durationMin }) {
+  const timeZone = localTimeZone()
+  return request(token, `${eventsUrl(calendarId)}/${eventId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      summary: title,
+      start: { dateTime: `${start}:00`, timeZone: timeZone },
+      end: { dateTime: `${shiftStart(start, durationMin)}:00`, timeZone: timeZone },
+    }),
+  })
+}
+
+// Moves an event to another calendar (its Area changed to one that uses
+// a different calendar).
+export async function moveEvent(token, calendarId, eventId, destination) {
+  const params = new URLSearchParams({ destination: destination })
+  return request(token, `${eventsUrl(calendarId)}/${eventId}/move?${params}`, { method: 'POST' })
 }
 
 // ---- reading ----
 
-// Everything in your main calendar that changed since a moment in time.
+// Everything in one calendar that changed since a moment in time.
 // showDeleted brings back the ones removed over there, as "cancelled";
 // singleEvents turns a repeating event into its individual days, which
 // is the only shape Dagen understands.
-export async function listChangedEvents(token, updatedMin) {
+export async function listChangedEvents(token, calendarId, updatedMin) {
   const params = new URLSearchParams({
     singleEvents: 'true',
     showDeleted: 'true',
@@ -118,7 +148,7 @@ export async function listChangedEvents(token, updatedMin) {
     updatedMin: updatedMin,
   })
 
-  const data = await request(token, `${eventsUrl()}?${params}`)
+  const data = await request(token, `${eventsUrl(calendarId)}?${params}`)
   return data?.items ?? []
 }
 
@@ -154,7 +184,9 @@ export async function listRangeEvents(token, calendarId, fromDay, untilDay) {
   return data?.items ?? []
 }
 
-// The calendars you can see, so you can choose which ones count as busy.
+// The calendars you can see, so you can choose which ones count as busy,
+// and which one each Area sends to. `writable` says whether Dagen may put
+// events in it (you own it, or can edit it).
 export async function listCalendars(token) {
   const data = await request(
     token,
@@ -165,5 +197,6 @@ export async function listCalendars(token) {
     id: calendar.id,
     name: calendar.summary,
     primary: Boolean(calendar.primary),
+    writable: calendar.accessRole === 'owner' || calendar.accessRole === 'writer',
   }))
 }

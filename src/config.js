@@ -2,43 +2,46 @@
   config.js — the settings of Dagen, in one place.
 
   Everything you might want to tweak lives here rather than being
-  scattered through the screens: the categories, their names, and their
-  colours. Change a colour here and it changes everywhere it's used.
+  scattered through the screens.
 
-  Each category carries TWO colour values:
-    - hex: the colour the app paints with
-    - googleColorId: the number Google Calendar uses for the same colour
-      (Google only allows these 11, chosen by number, not by hex)
-  Keeping both means an event created in Phase 8 looks the same in
-  Google Calendar as it does here.
+  Colours: since the Areas rework, every colour in Dagen is one of the 11
+  that Google Calendar allows for an event, picked per Area. Keeping to
+  Google's list means an event looks the same in Google Calendar as it
+  does here. Google chooses them by number (colorId), not by hex:
 
-  Google's 11 colours, by id:
     1 Lavender   2 Sage      3 Grape     4 Flamingo   5 Banana   6 Tangerine
     7 Peacock    8 Graphite  9 Blueberry 10 Basil    11 Tomato
 */
 
-export const CATEGORIES = [
-  { id: 'appointments', name: 'Appointments', googleColorId: '11', hex: '#d50000' },
-  { id: 'classes', name: 'Classes', googleColorId: '8', hex: '#616161' },
-  { id: 'chores', name: 'Chores', googleColorId: '2', hex: '#33b679' },
-  { id: 'meals', name: 'Meals', googleColorId: '5', hex: '#f6bf26' },
-  { id: 'projects', name: 'Projects', googleColorId: '9', hex: '#3f51b5' },
-  { id: 'learning', name: 'Learning', googleColorId: '7', hex: '#039be5' },
-  { id: 'social', name: 'Social', googleColorId: '4', hex: '#e67c73' },
-  { id: 'personal', name: 'Personal', googleColorId: '3', hex: '#8e24aa' },
+export const GOOGLE_COLORS = [
+  { id: '1', name: 'Lavender', hex: '#7986cb' },
+  { id: '2', name: 'Sage', hex: '#33b679' },
+  { id: '3', name: 'Grape', hex: '#8e24aa' },
+  { id: '4', name: 'Flamingo', hex: '#e67c73' },
+  { id: '5', name: 'Banana', hex: '#f6bf26' },
+  { id: '6', name: 'Tangerine', hex: '#f4511e' },
+  { id: '7', name: 'Peacock', hex: '#039be5' },
+  { id: '8', name: 'Graphite', hex: '#616161' },
+  { id: '9', name: 'Blueberry', hex: '#3f51b5' },
+  { id: '10', name: 'Basil', hex: '#0b8043' },
+  { id: '11', name: 'Tomato', hex: '#d50000' },
 ]
 
-// Where a task goes when we don't know its category: tasks you made in
-// Phase 1, before categories existed.
-export const DEFAULT_CATEGORY_ID = 'personal'
+// A new top-level Area starts as Peacock until you pick.
+export const DEFAULT_COLOR_ID = '7'
 
-// Looks up one category by its id. If the id is unknown (say you rename
-// a category later), fall back to the default rather than crashing.
-export function getCategory(id) {
-  const found = CATEGORIES.find((category) => category.id === id)
-  // ?? means "if the left side is null or undefined, use the right side".
-  return found ?? CATEGORIES.find((category) => category.id === DEFAULT_CATEGORY_ID)
+// The colour of anything with no Area: a quiet grey that isn't one of
+// Google's, so it never looks like it belongs to an Area.
+export const NO_AREA_HEX = '#9aa0a6'
+
+// One of Google's colours by its number, or null for an unknown one.
+export function getColor(id) {
+  return GOOGLE_COLORS.find((color) => color.id === String(id)) ?? null
 }
+
+// Where Dagen puts events when an Area (or its parent) names no calendar:
+// your main Google calendar, which Google calls "primary".
+export const MAIN_CALENDAR = 'primary'
 
 // ---- Planning (Phase 12) ----
 //
@@ -69,35 +72,3 @@ export const TABS = [
 
 // The screen Dagen opens on when the address doesn't name one.
 export const DEFAULT_TAB = 'day'
-
-// ---- Life areas ----
-//
-// Every Area also belongs to one of four life areas. They're what the
-// legend shows, what colours an Area's tasks and dots, and how Insights
-// splits your time. Their colours are borrowed from the categories above,
-// so no new colours enter the app.
-const hexOf = (id) => CATEGORIES.find((category) => category.id === id).hex
-
-export const LIFE_AREAS = [
-  { id: 'study', name: 'Study', hex: hexOf('learning') },
-  { id: 'career', name: 'Career', hex: hexOf('personal') },
-  { id: 'making', name: 'Making', hex: hexOf('projects') },
-  { id: 'life', name: 'Life', hex: hexOf('chores') },
-]
-
-export function getLifeArea(id) {
-  return LIFE_AREAS.find((life) => life.id === id) ?? LIFE_AREAS[3]
-}
-
-// A first guess for an Area made before life areas existed, from its
-// category. You can change it in Areas and settings.
-const LIFE_BY_CATEGORY = {
-  classes: 'study',
-  learning: 'study',
-  projects: 'making',
-  personal: 'career',
-}
-
-export function lifeFromCategory(categoryId) {
-  return LIFE_BY_CATEGORY[categoryId] ?? 'life'
-}

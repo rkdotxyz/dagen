@@ -2,8 +2,9 @@
   cloud.js — reading and writing your planner in the cloud.
 
   Dagen stores everything as ONE row per person: a single JSON blob with
-  your tasks, chore rules, refusals, folded sections, and since Phase 11
-  your Areas, time entries, the running timer, away blocks and settings.
+  your tasks, repeating rules, refusals, folded sections, your Areas, away
+  blocks and settings. (Time entries and the timer went with time
+  tracking; an old row's are simply not read.)
   A row per task would be the usual shape for a big app, but this is a
   personal planner that already keeps the whole list in memory, and one
   row means no schema to migrate every time a task gains a field.
@@ -16,7 +17,6 @@ import {
   migrateArea,
   migrateSettings,
   migrateTask,
-  migrateTimer,
   onlyObjects,
 } from './migrate.js'
 
@@ -24,21 +24,7 @@ const TABLE = 'planners'
 
 // The shape saved in the cloud. Written out field by field so that a
 // stray value in state can never leak into the database.
-//
-// TODO (later than v3.0): time entries grow by roughly 550 KB a year at
-// 10 a day. That's fine in one row for now. Once it gets big, move
-// entries older than 18 months into an archive row of their own.
-export function toPlanner({
-  tasks,
-  templates,
-  skipped,
-  collapsed,
-  areas,
-  entries,
-  activeTimer,
-  away,
-  settings,
-}) {
+export function toPlanner({ tasks, templates, skipped, collapsed, areas, away, settings }) {
   return {
     tasks: tasks,
     templates: templates,
@@ -47,8 +33,6 @@ export function toPlanner({
     // Phase 11. Defaults here too, so a caller that hasn't caught up
     // yet still saves a complete row.
     areas: areas ?? [],
-    entries: entries ?? [],
-    activeTimer: activeTimer ?? null,
     away: away ?? [],
     settings: migrateSettings(settings),
   }
@@ -66,8 +50,6 @@ export function fromPlanner(data) {
     skipped: safe(data?.skipped),
     collapsed: safe(data?.collapsed),
     areas: onlyObjects(data?.areas).map(migrateArea),
-    entries: onlyObjects(data?.entries),
-    activeTimer: migrateTimer(data?.activeTimer),
     away: onlyObjects(data?.away),
     settings: migrateSettings(data?.settings),
   }

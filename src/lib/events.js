@@ -1,147 +1,159 @@
 /*
-  events.js — the rules behind the one Event form.
+  events.js — the rules behind the one Task form.
 
-  "Event" is how you add anything with a fixed time. One form covers
-  three kinds, and each is stored the way Dagen already stored it:
+  Since the Areas rework there's no separate "event": everything is a
+  task, and a task can be
+    flexible   Dagen may move it (the default)
+    fixed      it can't move: a lecture, the dentist. Needs a day and a time
+    repeating  every day or every week, from its day, until a last day if
+               you give one. Stored as a rule (recurring.js) that makes a
+               copy for each day as you look at it
 
-    one-off   a crit, a flight      -> a fixed task with a start
-    weekly    a lecture every Tue   -> a fixed weekly rule (recurring.js)
-                                       with a first day and an optional Until
-    away      a trip, a holiday     -> an away block (no capacity)
+  Time away (a trip) is no longer added here: it's in Areas and settings.
 
   The form works in plain values, all text, like the fields themselves:
-    { title, areaId, date, time, hours, repeats: 'none' | 'weekly',
-      until, allDay, endDate }
-  These functions check those values and turn them into records, or
-  turn a record back into values for editing.
+    { title, areaId, hours, due, day, time, fixed, repeats: 'none' |
+      'daily' | 'weekly', until, priority, tentative, done }
+  These functions check those values and turn them into records, or turn
+  a record back into values for editing.
 */
 
 import { makeStart, splitStart, weekdayIndex } from './dates.js'
-import { dayOf } from './placement.js'
+import { dayOf, timeOf } from './placement.js'
+
+const hoursText = (minutes) => String(Math.round((minutes / 60) * 100) / 100)
+
+// What a new task starts as.
+export function blankValues(day = '') {
+  return {
+    title: '',
+    areaId: '',
+    hours: '1',
+    due: '',
+    day: day,
+    time: '',
+    fixed: false,
+    repeats: 'none',
+    until: '',
+    priority: false,
+    tentative: false,
+    done: false,
+  }
+}
 
 // What's wrong, in words, or null. The same order as the fields.
-export function eventProblem(values) {
+export function formProblem(values) {
   if (!values.title.trim()) return 'Add a title first.'
-  if (!values.date) return 'Pick a date.'
-  if (values.allDay) {
-    if (values.endDate && values.endDate < values.date) return 'The last day is before the first.'
-    return null
-  }
-  if (!values.time) return 'Add a start time.'
   if (!(Number(values.hours) > 0)) return 'Duration must be more than 0.'
-  if (values.repeats === 'weekly' && values.until && values.until < values.date) {
-    return 'Until is before the first day.'
+  const repeating = values.repeats !== 'none'
+  if ((values.fixed || repeating) && !values.day) {
+    return repeating ? 'Pick the first day it happens.' : 'A fixed task needs a day.'
   }
+  if ((values.fixed || repeating) && !values.time) {
+    return repeating ? 'Add a start time.' : 'A fixed task needs a time.'
+  }
+  if (repeating && values.until && values.until < values.day) return 'Until is before the first day.'
   return null
 }
 
-// Which kind of record these values make.
-export function eventKind(values) {
-  if (values.allDay) return 'away'
-  return values.repeats === 'weekly' ? 'weekly' : 'oneoff'
+// Which kind of record these values make: one task, or a rule.
+export function formKind(values) {
+  return values.repeats === 'none' ? 'task' : 'rule'
 }
 
-// The record to save. categoryId comes from the Area (an Area decides its
-// category, as everywhere in Dagen), or the fallback given.
-export function eventRecord(values, area, fallbackCategoryId = 'appointments') {
-  const kind = eventKind(values)
+// The record to save, with the Area id (or null).
+export function recordFrom(values) {
   const title = values.title.trim()
-  const categoryId = area ? area.categoryId : fallbackCategoryId
-  const areaId = area ? area.id : null
-
-  if (kind === 'away') {
-    return {
-      kind: kind,
-      record: { title: title, startDay: values.date, endDay: values.endDate || values.date, areaId: areaId },
-    }
-  }
-
+  const areaId = values.areaId || null
   const durationMin = Math.round(Number(values.hours) * 60)
 
-  if (kind === 'weekly') {
+  if (formKind(values) === 'rule') {
     return {
-      kind: kind,
+      kind: 'rule',
       record: {
         title: title,
-        categoryId: categoryId,
         areaId: areaId,
-        repeat: 'weekly',
-        weekday: weekdayIndex(values.date),
+        repeat: values.repeats,
+        weekday: weekdayIndex(values.day),
         time: values.time,
         durationMin: durationMin,
-        fixed: true,
-        startDay: values.date,
+        fixed: values.fixed,
+        startDay: values.day,
         until: values.until || null,
       },
     }
   }
 
+  const start = values.day && values.time ? makeStart(values.day, values.time) : null
   return {
-    kind: kind,
+    kind: 'task',
     record: {
       title: title,
-      categoryId: categoryId,
       areaId: areaId,
-      start: makeStart(values.date, values.time),
-      day: values.date,
       durationMin: durationMin,
-      fixed: true,
-      tentative: false,
+      due: values.due || null,
+      day: values.day || null,
+      start: start,
+      fixed: Boolean(values.fixed && start),
+      priority: values.priority,
+      // Only a time that may still move can be tentative.
+      tentative: start && !values.fixed ? values.tentative : false,
+      status: values.done ? 'done' : 'todo',
     },
   }
 }
 
-const hoursText = (minutes) => String(Math.round((minutes / 60) * 100) / 100)
-
-// Values to fill the form when editing. `on` is the day you clicked, for
-// a weekly rule (its own first day is used otherwise).
+// Values to fill the form when editing a task.
 export function valuesFromTask(task) {
-  const { time } = splitStart(task.start)
   return {
+    ...blankValues(),
     title: task.title,
     areaId: task.areaId ?? '',
-    date: dayOf(task),
-    time: time,
     hours: hoursText(task.durationMin),
-    repeats: 'none',
-    until: '',
-    allDay: false,
-    endDate: '',
+    due: task.due ?? '',
+    day: dayOf(task) ?? '',
+    time: timeOf(task) ?? '',
+    fixed: Boolean(task.fixed),
+    priority: Boolean(task.priority),
+    tentative: Boolean(task.tentative),
+    done: task.status === 'done',
   }
 }
 
+// Values for a repeating rule. `on` is the day you clicked, used when the
+// rule has no first day of its own (rules from before had none).
 export function valuesFromRule(rule, on) {
   return {
+    ...blankValues(),
     title: rule.title,
     areaId: rule.areaId ?? '',
-    date: rule.startDay ?? on,
-    time: rule.time,
     hours: hoursText(rule.durationMin),
-    repeats: 'weekly',
+    day: rule.startDay ?? on,
+    time: rule.time,
+    fixed: Boolean(rule.fixed),
+    repeats: rule.repeat === 'daily' ? 'daily' : 'weekly',
     until: rule.until ?? '',
-    allDay: false,
-    endDate: '',
   }
 }
 
-export function valuesFromAway(block) {
+// Values for a block from one of your Google calendars.
+export function valuesFromBlock(block) {
+  const { day, time } = splitStart(block.start)
   return {
+    ...blankValues(),
     title: block.title,
     areaId: block.areaId ?? '',
-    date: block.startDay,
-    time: '',
-    hours: '1',
-    repeats: 'none',
-    until: '',
-    allDay: true,
-    endDate: block.endDay,
+    hours: hoursText(block.durationMin),
+    day: day,
+    time: time,
+    fixed: true,
   }
 }
 
-// When a weekly rule changes or goes away, its copies from today on that
-// haven't been ticked off are removed. The ones a changed rule still
-// wants are made again as days are opened (recurring.js), now matching
-// the new rule. Past copies and done ones stay: they're history.
+// When a rule changes or goes away, its copies from today on that haven't
+// been ticked off are removed. The ones a changed rule still wants are
+// made again as days are opened (recurring.js), now matching the new
+// rule. Past copies and done ones stay: they're history.
 export function dropFutureCopies(tasks, templateId, today) {
   const next = tasks.filter(
     (task) =>

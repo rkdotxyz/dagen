@@ -8,7 +8,9 @@
     Triage     Active (push forward) · Maintain (keep ticking) · Paused
                (on purpose). Tap an Area to move it to the next column.
     Outcomes   each active Area's goal for the quarter, and the hours
-               tracked on it against three months of its budget.
+               done in it (sub-areas included) against three months of its
+               budget. Only top-level Areas: sub-areas share their parent's
+               status and goal.
 
   This used to be its own Quarter screen, with a timeline of the
   quarter's dates. The month calendar shows those dates now.
@@ -17,7 +19,7 @@
 import { PencilIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { AREA_STATUSES, STATUS_NAMES, liveAreas } from '../lib/areas.js'
+import { AREA_STATUSES, STATUS_NAMES, liveAreas, topAreas } from '../lib/areas.js'
 import { areaColor } from '../lib/colors.js'
 import { addDays, formatHours } from '../lib/dates.js'
 import { monthName } from '../lib/month.js'
@@ -26,7 +28,7 @@ import { nextStatus, outcomeRows, quarterHeadline, quarterRange } from '../lib/q
 const COLUMN_NOTES = { active: 'push forward', maintain: 'keep ticking', paused: 'on purpose' }
 
 function Triage({ areas, onCycle }) {
-  const live = liveAreas(areas)
+  const live = topAreas(liveAreas(areas))
 
   return (
     <div className="cols3">
@@ -53,7 +55,7 @@ function Triage({ areas, onCycle }) {
                     onClick={() => onCycle(area.id, nextStatus(area.status))}
                     aria-label={`${area.name}, ${STATUS_NAMES[area.status]}. Move to ${STATUS_NAMES[nextStatus(area.status)]}`}
                   >
-                    <span className="dot" style={{ backgroundColor: areaColor(area) }} />
+                    <span className="dot" style={{ backgroundColor: areaColor(area, areas) }} />
                     <span className="area-chip-name">{area.name}</span>
                   </Button>
                 ))
@@ -83,7 +85,7 @@ function Outcomes({ areas, entries, range, onEditArea }) {
               const behind = row.budget > 0 && row.tracked / row.budget < 0.5
               return (
                 <li key={row.area.id} className="item">
-                  <span className="dot" style={{ backgroundColor: areaColor(row.area) }} />
+                  <span className="dot" style={{ backgroundColor: areaColor(row.area, areas) }} />
                   <span className="item-text">
                     <span>{row.area.name}</span>
                     <span className="meta">{row.area.outcome || 'No outcome yet. What would make this quarter a win?'}</span>

@@ -11,9 +11,7 @@ const state = {
   templates: [],
   skipped: [],
   collapsed: [],
-  areas: [{ id: 'a1', name: 'Räckvidd', categoryId: 'projects' }],
-  entries: [],
-  activeTimer: null,
+  areas: [{ id: 'a1', name: 'Räckvidd', parentId: null, colorId: '9', calendarId: null, prefix: 'RK' }],
   away: [],
   settings: DEFAULT_SETTINGS,
 }
@@ -44,6 +42,6 @@ describe('export and import', () => {
 
   test('describes what an import brings', () => {
     const { planner } = parseImport(exportPlanner(state))
-    expect(describePlanner(planner)).toBe('1 task, 1 Area, 0 time entries')
+    expect(describePlanner(planner)).toBe('1 task, 1 Area, 0 repeating rules')
   })
 })

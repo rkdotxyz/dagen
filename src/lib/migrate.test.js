@@ -6,14 +6,12 @@
 */
 
 import { describe, expect, test } from 'vitest'
-import { DEFAULT_CATEGORY_ID } from '../config.js'
 import { todayISO } from './dates.js'
 import {
   DEFAULT_SETTINGS,
   migrateArea,
   migrateSettings,
   migrateTask,
-  migrateTimer,
   onlyObjects,
 } from './migrate.js'
 
@@ -42,7 +40,6 @@ describe('migrateTask', () => {
     expect(task.start).toBe(`${todayISO()}T09:00`)
     expect(task.day).toBe(todayISO())
     expect(task.tentative).toBe(true)
-    expect(task.categoryId).toBe(DEFAULT_CATEGORY_ID)
   })
 
   test('running it twice changes nothing more', () => {
@@ -62,39 +59,46 @@ describe('migrateSettings', () => {
         capacity: { weekday: 6, weekend: -1 },
         activeAreaLimit: 'five',
         rolloverEnabled: false,
+        canvas: { 'area:a': { x: 10, y: 20 }, 'area:b': { x: 'left' } },
       }),
     ).toEqual({
       capacity: { weekday: 6, weekend: 4 },
       activeAreaLimit: 5,
       rolloverEnabled: false,
+      canvas: { 'area:a': { x: 10, y: 20 } },
     })
   })
 })
 
 describe('migrateArea', () => {
-  test('fills in the missing fields', () => {
-    expect(migrateArea({ id: 'a', name: 'Swedish', categoryId: 'learning' })).toMatchObject({
+  test('an Area from before becomes top-level, in its category\'s Google colour', () => {
+    const area = migrateArea({ id: 'a', name: 'Swedish', categoryId: 'learning', life: 'study' })
+    expect(area).toMatchObject({
+      parentId: null,
+      colorId: '7',
+      calendarId: null,
+      prefix: '',
       status: 'active',
       monthlyBudgetHours: 0,
       archived: false,
     })
+    expect(area).not.toHaveProperty('categoryId')
+    expect(area).not.toHaveProperty('life')
   })
 
-  test('an Area in a category that no longer exists moves to the default', () => {
-    expect(migrateArea({ id: 'a', name: 'X', categoryId: 'gone' }).categoryId).toBe(
-      DEFAULT_CATEGORY_ID,
-    )
+  test('an unknown category gets the default colour; a sub-area keeps "same as parent"', () => {
+    expect(migrateArea({ id: 'a', name: 'X', categoryId: 'gone' }).colorId).toBe('7')
+    expect(migrateArea({ id: 'b', name: 'Y', parentId: 'a', colorId: null }).colorId).toBeNull()
+    expect(migrateArea({ id: 'b', name: 'Y', parentId: 'a', colorId: '99' }).colorId).toBeNull()
+  })
+
+  test('running it twice changes nothing more', () => {
+    const once = migrateArea({ id: 'a', name: 'KTH', colorId: '3', calendarId: 'kth', prefix: 'KTH' })
+    expect(migrateArea(once)).toEqual(once)
   })
 })
 
-describe('the timer and saved lists', () => {
-  test('a timer needs a start moment, or there is none', () => {
-    const timer = { taskId: 't', label: 'Write', startedAt: '2026-11-27T12:02:11.000Z' }
-    expect(migrateTimer(timer)).toEqual(timer)
-    expect(migrateTimer({ label: 'no start' })).toBeNull()
-    expect(migrateTimer(undefined)).toBeNull()
-  })
-
+describe('saved lists', () => {
   test('onlyObjects drops anything that is not an object', () => {
     expect(onlyObjects([{ id: 1 }, null, 'x', [], 3])).toEqual([{ id: 1 }])
     expect(onlyObjects('not a list')).toEqual([])

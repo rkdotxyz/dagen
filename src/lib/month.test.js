@@ -121,20 +121,20 @@ describe('headline and sub-line', () => {
     )
   })
 
-  test('the sub-line gives planned hours, deadlines and tracked time', () => {
+  test('the sub-line gives planned hours, deadlines and work done', () => {
     const tasks = [
       task('a', { day: '2026-11-10', durationMin: 90 }),
       task('b', { due: '2026-11-30' }),
       task('c', { due: '2026-12-01' }),
     ]
     const entries = [
-      { start: '2026-11-03T09:00', end: '2026-11-03T11:30' },
-      { start: '2026-10-31T09:00', end: '2026-10-31T10:00' },
+      { day: '2026-11-03', minutes: 150 },
+      { day: '2026-10-31', minutes: 60 },
     ]
     const summary = monthSummary(days, { tasks, settings })
     expect(deadlinesIn(day, tasks)).toBe(1)
     expect(trackedHoursIn(day, entries)).toBe(2.5)
-    expect(monthSubline(summary, 1, 2.5)).toBe('1.5h planned · 1 deadline · 2.5h tracked')
+    expect(monthSubline(summary, 1, 2.5)).toBe('1.5h planned · 1 deadline · 2.5h done')
   })
 })
 
@@ -146,8 +146,9 @@ describe('budgets', () => {
     { id: 'd', status: 'active', monthlyBudgetHours: 50, archived: true },
   ]
 
-  test('paused and archived Areas have no budget row', () => {
+  test('paused and archived Areas, and sub-areas, have no budget row', () => {
     expect(budgetAreas(areas).map((area) => area.id)).toEqual(['a', 'b'])
+    expect(budgetAreas([...areas, { id: 'e', parentId: 'a', status: 'active', monthlyBudgetHours: 5 }]).map((area) => area.id)).toEqual(['a', 'b'])
   })
 
   // A summary with just the per-day numbers budgetCheck reads.

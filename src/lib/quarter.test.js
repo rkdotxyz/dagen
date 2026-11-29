@@ -49,14 +49,17 @@ describe('triage', () => {
 })
 
 describe('outcomes', () => {
+  // Done entries (done.js): a ticked-off task's day and estimate.
   const entries = [
-    { areaId: 'a', start: '2026-11-03T09:00', end: '2026-11-03T11:00' },
-    { areaId: 'a', start: '2027-02-03T09:00', end: '2027-02-03T11:00' },
-    { areaId: 'b', start: '2026-12-03T09:00', end: '2026-12-03T10:30' },
+    { areaId: 'a', day: '2026-11-03', minutes: 120 },
+    { areaId: 'a', day: '2027-02-03', minutes: 120 },
+    { areaId: 'b', day: '2026-12-03', minutes: 90 },
+    { areaId: 'a_sub', day: '2026-12-04', minutes: 60 },
   ]
 
-  test('tracked hours count only the range', () => {
+  test('done hours count only the range, sub-areas included', () => {
     expect(trackedHours('a', entries, range)).toBe(2)
+    expect(trackedHours('a', entries, range, [area('a'), area('a_sub', { parentId: 'a' })])).toBe(3)
   })
 
   test('one row per active Area, against three months of budget', () => {

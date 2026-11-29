@@ -5,20 +5,15 @@
 */
 
 import { beforeEach, describe, expect, test } from 'vitest'
-import { DEFAULT_CATEGORY_ID } from '../config.js'
 import { todayISO } from './dates.js'
 import { DEFAULT_SETTINGS, migrateArea } from './migrate.js'
 import {
   loadAreas,
   loadAway,
-  loadEntries,
   loadSettings,
-  loadTimer,
   saveAreas,
   saveAway,
-  saveEntries,
   saveSettings,
-  saveTimer,
   loadCollapsed,
   loadSkipped,
   loadTasks,
@@ -128,26 +123,14 @@ describe('tasks in storage', () => {
     expect(loadTasks().map((task) => task.id)).toEqual(['ok'])
   })
 
-  test('gives Phase 1 tasks the default category', () => {
-    // A task saved before categories existed: no categoryId at all.
+  test('a task with an old category loads as it was', () => {
+    // Categories are gone, but nothing about the task is lost.
     localStorage.setItem(
       'dagen.tasks.v1',
-      JSON.stringify([{ id: 'old', title: 'Laundry', status: 'todo' }]),
+      JSON.stringify([{ id: 'x', title: 'Fix bike', categoryId: 'oldstuff', status: 'todo', day: null, start: null }]),
     )
 
-    expect(loadTasks()[0].categoryId).toBe(DEFAULT_CATEGORY_ID)
-  })
-
-  test('rescues a task whose category no longer exists', () => {
-    // You renamed or removed "oldstuff" in config.js; the task stays.
-    localStorage.setItem(
-      'dagen.tasks.v1',
-      JSON.stringify([
-        { id: 'x', title: 'Fix bike', categoryId: 'oldstuff', status: 'todo' },
-      ]),
-    )
-
-    expect(loadTasks()[0].categoryId).toBe(DEFAULT_CATEGORY_ID)
+    expect(loadTasks()[0]).toMatchObject({ id: 'x', title: 'Fix bike', categoryId: 'oldstuff' })
   })
 
   test('gives a task with no time a tentative slot today', () => {
@@ -265,43 +248,29 @@ describe('templates and skipped chores', () => {
   })
 })
 
-describe('Phase 11: Areas, time and settings in storage', () => {
+describe('Areas, time away and settings in storage', () => {
   beforeEach(() => {
     localStorage.clear()
   })
 
   test('everything starts empty, with default settings', () => {
     expect(loadAreas()).toEqual([])
-    expect(loadEntries()).toEqual([])
     expect(loadAway()).toEqual([])
-    expect(loadTimer()).toBeNull()
     expect(loadSettings()).toEqual(DEFAULT_SETTINGS)
   })
 
   test('loads back what was saved', () => {
     const area = migrateArea({ id: 'a_rk', name: 'Räckvidd', categoryId: 'projects' })
-    const entry = { id: 'e1', areaId: 'a_rk', start: '2026-11-27T13:02', end: '2026-11-27T14:40' }
-    const timer = { taskId: null, areaId: 'a_rk', label: 'Räckvidd', startedAt: '2026-11-27T12:02:11.000Z' }
     const block = { id: 'w', title: 'Winter trip', startDay: '2026-12-18', endDay: '2027-01-05' }
     const settings = { ...DEFAULT_SETTINGS, activeAreaLimit: 4 }
 
     saveAreas([area])
-    saveEntries([entry])
-    saveTimer(timer)
     saveAway([block])
     saveSettings(settings)
 
     expect(loadAreas()).toEqual([area])
-    expect(loadEntries()).toEqual([entry])
-    expect(loadTimer()).toEqual(timer)
     expect(loadAway()).toEqual([block])
     expect(loadSettings()).toEqual(settings)
-  })
-
-  test('a stopped timer is saved as nothing', () => {
-    saveTimer({ label: 'x', startedAt: '2026-11-27T12:00:00.000Z' })
-    saveTimer(null)
-    expect(loadTimer()).toBeNull()
   })
 
   test('damaged settings come back as the defaults', () => {

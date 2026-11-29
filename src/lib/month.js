@@ -16,7 +16,7 @@
 
 import { addDays, formatHours, monthDays, startOfWeek } from './dates.js'
 import { dayOf } from './placement.js'
-import { entryMinutes } from './timer.js'
+import { entryMinutes } from './done.js'
 
 // The most labels a cell shows. More than that becomes "+2 more".
 export const MAX_CELL_LABELS = 2
@@ -106,29 +106,29 @@ export function deadlinesIn(day, tasks) {
   return tasks.filter((task) => task.due?.slice(0, 7) === month && task.status !== 'done').length
 }
 
-// Hours tracked in the month so far, from time entries.
+// Hours of work ticked off in the month so far (done.js).
 export function trackedHoursIn(day, entries) {
   const month = day.slice(0, 7)
   const minutes = entries
-    .filter((entry) => typeof entry.start === 'string' && entry.start.slice(0, 7) === month)
+    .filter((entry) => entry.day.slice(0, 7) === month)
     .reduce((total, entry) => total + entryMinutes(entry), 0)
   return minutes / 60
 }
 
-// "62h planned · 4 deadlines · 18.5h tracked"
+// "62h planned · 4 deadlines · 18.5h done"
 export function monthSubline(summary, deadlines, tracked) {
   return [
     `${formatHours(summary.planned)} planned`,
     `${deadlines} ${deadlines === 1 ? 'deadline' : 'deadlines'}`,
-    `${formatHours(tracked)} tracked`,
+    `${formatHours(tracked)} done`,
   ].join(' · ')
 }
 
 // ---- Budgets ----
 
-// The Areas that get a budget row: not paused, not archived.
+// The Areas that get a budget row: top-level, not paused, not archived.
 export function budgetAreas(areas) {
-  return areas.filter((area) => !area.archived && area.status !== 'paused')
+  return areas.filter((area) => !area.parentId && !area.archived && area.status !== 'paused')
 }
 
 // Do the budgets fit? The room is the month's hours after fixed time,

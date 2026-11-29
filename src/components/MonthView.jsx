@@ -2,7 +2,7 @@
   MonthView.jsx — a month at a glance, and whether your budgets fit it.
 
   At the top, the finding: "December has 84h free" or "3 overpacked days
-  in December", with planned hours, deadlines and tracked time below, and
+  in December", with planned hours, deadlines and work done below, and
   ‹ Today › to move a month at a time.
 
   Then a calendar, Monday first, with only the month's own days. Each day
@@ -106,7 +106,7 @@ function Budgets({ areas, summary, onChangeBudget }) {
             <ul className="budget-list">
               {rows.map((area) => (
                 <li key={area.id} className="budget-row">
-                  <span className="dot" style={{ backgroundColor: areaColor(area) }} />
+                  <span className="dot" style={{ backgroundColor: areaColor(area, areas) }} />
                   <span className="budget-name">{area.name}</span>
                   <Button
                     variant="outline"

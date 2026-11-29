@@ -3,11 +3,12 @@
 
   Rewritten for the Horizon layout (on purpose): the screens live in a
   rail, every add and edit happens in one pop-up, and the Day screen is a
-  time-ordered schedule instead of category sections. The behaviour these
-  tests check is the same as before, reached the new way. Three older
-  tests went with the things they tested: folding category sections,
-  adding a plain chore under Repeats (old chores still work: see below),
-  and Area start/end days for the per-Area timeline lanes.
+  time-ordered schedule instead of category sections.
+
+  Changed again for the Areas rework (on purpose): Task and Event are one
+  form (Fixed, Repeats), time away is added in settings, Areas have
+  sub-areas, a colour, a calendar and a prefix instead of a category and a
+  life area, and the time-tracking tests went with time tracking.
 
   The helpers at the top hide the clicking, so each test reads as the
   sentence it checks. Most tests start on the Day screen (#day).
@@ -76,8 +77,10 @@ function seedAreas(areas) {
     'dagen.areas.v1',
     JSON.stringify(
       areas.map((area) => ({
-        categoryId: 'projects',
-        life: 'making',
+        parentId: null,
+        colorId: '9',
+        calendarId: null,
+        prefix: '',
         status: 'active',
         monthlyBudgetHours: 0,
         outcome: '',
@@ -91,37 +94,6 @@ function seedAreas(areas) {
   )
 }
 
-function seedEntries(entries) {
-  localStorage.setItem(
-    'dagen.entries.v1',
-    JSON.stringify(
-      entries.map((entry, index) => ({
-        id: `e${index}`,
-        taskId: null,
-        areaId: null,
-        categoryId: 'projects',
-        source: 'timer',
-        ...entry,
-      })),
-    ),
-  )
-}
-
-// A timer as if started some minutes ago (and saved).
-function seedTimer(minutesAgo, details = {}) {
-  localStorage.setItem(
-    'dagen.timer.v1',
-    JSON.stringify({
-      taskId: null,
-      areaId: null,
-      categoryId: 'learning',
-      label: 'Reading',
-      startedAt: new Date(Date.now() - minutesAgo * 60000).toISOString(),
-      ...details,
-    }),
-  )
-}
-
 const saved = (key) => JSON.parse(localStorage.getItem(key) ?? '[]')
 
 function openTab(name) {
@@ -132,21 +104,18 @@ function modal() {
   return within(screen.getByRole('dialog'))
 }
 
-function nowBar() {
-  return within(screen.getByRole('region', { name: 'Now' }))
-}
-
 // The Day screen's schedule (it isn't there when the day is empty).
 function schedule() {
   return within(screen.getByRole('list', { name: 'Schedule' }))
 }
 
-function toPlace() {
-  return within(screen.getByRole('region', { name: 'To place' }))
+// The Areas card in Areas and settings (the rail's legend names them too).
+function areasCard() {
+  return within(screen.getByRole('region', { name: 'Areas' }))
 }
 
-function timeLog() {
-  return within(screen.getByRole('region', { name: 'Time log' }))
+function toPlace() {
+  return within(screen.getByRole('region', { name: 'To place' }))
 }
 
 // The week strip's days, named the way a screen reader hears them:
@@ -179,51 +148,59 @@ function choose(scope, label, optionText) {
 
 // Opens the pop-up from + Add, on the given tab.
 function openAdd(kind = 'Task') {
-  fireEvent.click(nowBar().getByRole('button', { name: '+ Add' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Add a task' }))
   if (kind !== 'Task') fireEvent.click(modal().getByRole('button', { name: kind }))
   return modal()
 }
 
-// Adds a task through the pop-up. day '' leaves it unplaced.
-function addTask({ title, day = today, time = '', hours, area, category, deadline, priority }) {
-  const form = openAdd()
-  change(form, 'Title', title)
+// Fills the one Task form. day '' leaves it unplaced.
+function fillTask(form, { title, day, time, hours, area, deadline, priority, fixed, repeats, until }) {
+  if (title !== undefined) change(form, 'Title', title)
   if (area) choose(form, 'Area', area)
-  if (category) change(form, 'Category', category)
-  if (hours !== undefined) change(form, 'Estimate (h)', String(hours))
-  change(form, 'Planned for (optional)', day)
-  if (time) change(form, 'Time (optional)', time)
+  if (hours !== undefined) change(form, 'Duration (h)', String(hours))
+  if (day !== undefined) change(form, 'Day', day)
+  if (time) change(form, 'Time', time)
+  if (fixed) fireEvent.click(form.getByLabelText(/^Fixed/))
+  if (repeats) change(form, 'Repeats', repeats)
+  if (until) change(form, 'Until (optional)', until)
   if (deadline) change(form, 'Deadline (optional)', deadline)
   if (priority) fireEvent.click(form.getByLabelText('Priority'))
+}
+
+// Adds a task through the pop-up.
+function addTask({ day = today, ...details }) {
+  const form = openAdd()
+  fillTask(form, { day: day, ...details })
   fireEvent.click(form.getByRole('button', { name: 'Add' }))
 }
 
-// Adds a fixed event through the pop-up's Event tab.
-function addEvent({ title, date = today, time = '10:00', hours = '1', repeats, until, allDay, endDate }) {
-  const form = openAdd('Event')
-  change(form, 'Title', title)
-  if (allDay) fireEvent.click(form.getByLabelText(/All day or several days/))
-  change(form, allDay ? 'First day' : 'Date', date)
-  if (allDay) {
-    if (endDate) change(form, 'Last day', endDate)
-  } else {
-    change(form, 'Start time', time)
-    change(form, 'Duration (h)', hours)
-    if (repeats) change(form, 'Repeats', 'weekly')
-    if (until) change(form, 'Until (optional)', until)
-  }
-  fireEvent.click(form.getByRole('button', { name: 'Add' }))
+// Adds something fixed (a lecture, the dentist): the Task form with Fixed
+// on, and Repeats for a weekly one.
+function addEvent({ title, date = today, time = '10:00', hours = '1', repeats, until }) {
+  addTask({ title: title, day: date, time: time, hours: hours, fixed: true, repeats: repeats ? 'weekly' : undefined, until: until })
 }
 
-function addArea({ name, life, category, status, hours }) {
+// Adds time away in Areas and settings, then goes back to the Day.
+function addAway({ title, first, last }) {
+  openTab('Areas and settings')
+  fireEvent.click(screen.getByRole('button', { name: '+ Time away' }))
+  const form = modal()
+  change(form, 'Name', title)
+  change(form, 'First day', first)
+  change(form, 'Last day', last)
+  fireEvent.click(form.getByRole('button', { name: 'Add' }))
+  openTab('Day')
+}
+
+function addArea({ name, parent, status, hours, prefix }) {
   openTab('Areas and settings')
   fireEvent.click(screen.getByRole('button', { name: '+ Area' }))
   const form = modal()
   change(form, 'Name', name)
-  if (category) change(form, 'Category (Google Calendar colour)', category)
-  if (life) change(form, 'Life area', life)
+  if (parent) choose(form, 'Sits under', parent)
   if (status) change(form, 'Status', status)
   if (hours !== undefined) change(form, 'Hours per month', String(hours))
+  if (prefix) change(form, 'Title prefix in Google Calendar', prefix)
   fireEvent.click(form.getByRole('button', { name: 'Add' }))
 }
 
@@ -266,15 +243,14 @@ test('the app reopens on the screen in the address', () => {
   expect(screen.getByRole('region', { name: 'Month' })).toBeTruthy()
 })
 
-test('+ Add and the N key open one pop-up with Task, Event, Log time and Area', () => {
+test('+ Add and the N key open one pop-up with Task and Area', () => {
   render(<App />)
   fireEvent.keyDown(window, { key: 'n' })
   expect(screen.getByRole('dialog', { name: 'New task' })).toBeTruthy()
+  // Task and Event are one form now: no Event or Log time tab.
+  expect(modal().queryByRole('button', { name: 'Event' })).toBeNull()
+  expect(modal().queryByRole('button', { name: 'Log time' })).toBeNull()
 
-  fireEvent.click(modal().getByRole('button', { name: 'Event' }))
-  expect(screen.getByRole('dialog', { name: 'New fixed event' })).toBeTruthy()
-  fireEvent.click(modal().getByRole('button', { name: 'Log time' }))
-  expect(screen.getByRole('dialog', { name: 'Log time' })).toBeTruthy()
   fireEvent.click(modal().getByRole('button', { name: 'Area' }))
   expect(screen.getByRole('dialog', { name: 'New Area' })).toBeTruthy()
 
@@ -339,7 +315,7 @@ test('+ Add on the Day starts a new task on the day you are looking at', () => {
   render(<App />)
   showDay(tomorrow)
   const form = openAdd()
-  expect(form.getByLabelText('Planned for (optional)').value).toBe(tomorrow)
+  expect(form.getByLabelText('Day').value).toBe(tomorrow)
 })
 
 test('the strip marks days that have tasks, and days that clash', () => {
@@ -395,8 +371,8 @@ test('a tentative task is marked with a tilde', () => {
   render(<App />)
   const form = openAdd()
   change(form, 'Title', 'Maybe gym')
-  change(form, 'Planned for (optional)', today)
-  change(form, 'Time (optional)', '18:00')
+  change(form, 'Day', today)
+  change(form, 'Time', '18:00')
   fireEvent.click(form.getByLabelText('Tentative'))
   fireEvent.click(form.getByRole('button', { name: 'Add' }))
 
@@ -435,8 +411,8 @@ test('the form warns about an overlap before you add, and still lets you', () =>
 
   const form = openAdd()
   change(form, 'Title', 'Dishes')
-  change(form, 'Planned for (optional)', today)
-  change(form, 'Time (optional)', '10:30')
+  change(form, 'Day', today)
+  change(form, 'Time', '10:30')
   expect(form.getByText(/⚠ Overlaps Laundry/)).toBeTruthy()
 
   fireEvent.click(form.getByRole('button', { name: 'Add' }))
@@ -450,7 +426,7 @@ test('editing a task in the pop-up moves it, and clears the clash on both', () =
 
   fireEvent.click(schedule().getByLabelText('Edit Dishes'))
   expect(screen.getByRole('dialog', { name: 'Edit task' })).toBeTruthy()
-  change(modal(), 'Time (optional)', '14:00')
+  change(modal(), 'Time', '14:00')
   fireEvent.click(modal().getByRole('button', { name: 'Save' }))
 
   expect(schedule().queryByText(/⚠ Overlaps/)).toBeNull()
@@ -551,16 +527,16 @@ test('the form explains what is missing instead of doing nothing', () => {
   expect(form.getByRole('alert').textContent).toBe('Add a title first.')
 
   change(form, 'Title', 'Read')
-  change(form, 'Estimate (h)', '0')
+  change(form, 'Duration (h)', '0')
   fireEvent.click(form.getByRole('button', { name: 'Add' }))
-  expect(form.getByRole('alert').textContent).toBe('Estimate must be more than 0.')
+  expect(form.getByRole('alert').textContent).toBe('Duration must be more than 0.')
 })
 
 test('the time list is switched off until there is a day', () => {
   render(<App />)
   const form = openAdd()
   fireEvent.click(form.getByRole('button', { name: 'No day yet' }))
-  expect(form.getByLabelText('Time (optional)').disabled).toBe(true)
+  expect(form.getByLabelText('Time').disabled).toBe(true)
   expect(form.getByRole('button', { name: '+1h' }).disabled).toBe(true)
 })
 
@@ -684,17 +660,17 @@ test('with rollover switched off, nothing is asked', () => {
   expect(screen.queryByText(/didn’t happen/)).toBeNull()
 })
 
-// ---- Events: one-off, weekly and time away ----
+// ---- Fixed and repeating: the same form as a task ----
 
-test('a fixed event needs a start time, and shows with a lock', () => {
+test('a fixed task needs a day and a time, and shows with a lock', () => {
   render(<App />)
-  const form = openAdd('Event')
+  const form = openAdd()
   change(form, 'Title', 'Crit')
-  change(form, 'Start time', '')
+  fireEvent.click(form.getByLabelText(/^Fixed/))
   fireEvent.click(form.getByRole('button', { name: 'Add' }))
-  expect(form.getByRole('alert').textContent).toBe('Add a start time.')
+  expect(form.getByRole('alert').textContent).toBe('A fixed task needs a time.')
 
-  change(form, 'Start time', '13:00')
+  change(form, 'Time', '13:00')
   fireEvent.click(form.getByRole('button', { name: 'Add' }))
 
   expect(schedule().getByText('Crit')).toBeTruthy()
@@ -702,19 +678,30 @@ test('a fixed event needs a start time, and shows with a lock', () => {
   expect(schedule().getByText(/1h · fixed/)).toBeTruthy()
 })
 
-test('editing a one-off fixed event opens the Event form', () => {
+test('a fixed task opens in the same form, with Fixed on', () => {
   render(<App />)
   addEvent({ title: 'Crit', time: '13:00' })
 
   fireEvent.click(schedule().getByLabelText('Edit Crit'))
-  expect(screen.getByRole('dialog', { name: 'Edit event' })).toBeTruthy()
-  change(modal(), 'Start time', '15:00')
+  expect(screen.getByRole('dialog', { name: 'Edit task' })).toBeTruthy()
+  expect(modal().getByLabelText(/^Fixed/).getAttribute('aria-checked')).toBe('true')
+  change(modal(), 'Time', '15:00')
   fireEvent.click(modal().getByRole('button', { name: 'Save' }))
 
   expect(schedule().getByText('15:00')).toBeTruthy()
 })
 
-test('a weekly event comes back on its weekday, and not after Until', () => {
+test('a task can be made fixed, and back again', () => {
+  render(<App />)
+  addTask({ title: 'Gym', time: '18:00' })
+  fireEvent.click(schedule().getByLabelText('Edit Gym'))
+  fireEvent.click(modal().getByLabelText(/^Fixed/))
+  fireEvent.click(modal().getByRole('button', { name: 'Save' }))
+  expect(saved('dagen.tasks.v1')[0].fixed).toBe(true)
+  expect(schedule().getByRole('img', { name: 'Fixed' })).toBeTruthy()
+})
+
+test('a weekly fixed task comes back on its weekday, and not after Until', () => {
   render(<App />)
   addEvent({ title: 'KTH lecture', time: '10:00', hours: '2', repeats: true, until: addDays(today, 7) })
   expect(schedule().getByText('KTH lecture')).toBeTruthy()
@@ -726,11 +713,21 @@ test('a weekly event comes back on its weekday, and not after Until', () => {
   expect(screen.queryByText('KTH lecture')).toBeNull()
 })
 
-test('"Delete this one" skips one day of a weekly event; "Delete series" ends it', () => {
+test('a repeating task needs a time', () => {
+  render(<App />)
+  const form = openAdd()
+  change(form, 'Title', 'Stretch')
+  change(form, 'Repeats', 'daily')
+  fireEvent.click(form.getByRole('button', { name: 'Add' }))
+  expect(form.getByRole('alert').textContent).toBe('Add a start time.')
+})
+
+test('"Delete this one" skips one day of a weekly fixed task; "Delete series" ends it', () => {
   render(<App />)
   addEvent({ title: 'KTH lecture', repeats: true })
 
   fireEvent.click(schedule().getByLabelText('Edit KTH lecture'))
+  expect(screen.getByRole('dialog', { name: 'Edit repeating task' })).toBeTruthy()
   fireEvent.click(modal().getByRole('button', { name: 'Delete this one' }))
   expect(screen.queryByText('KTH lecture')).toBeNull()
 
@@ -749,9 +746,11 @@ test('"Delete this one" skips one day of a weekly event; "Delete series" ends it
   expect(saved('dagen.templates.v1')).toHaveLength(1)
 })
 
-test('time away from the Event form leaves the day with no free hours', () => {
+// ---- Time away (in Areas and settings) ----
+
+test('time away leaves the day with no free hours', () => {
   render(<App />)
-  addEvent({ title: 'Trip', allDay: true, endDate: addDays(today, 2) })
+  addAway({ title: 'Trip', first: today, last: addDays(today, 2) })
 
   expect(screen.getByRole('heading', { name: `${weekdayName(today)} · away` })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Trip: time away, no capacity' })).toBeTruthy()
@@ -762,7 +761,7 @@ test('time away can be edited and deleted from its banner, with Undo', () => {
   render(<App />)
 
   fireEvent.click(screen.getByRole('button', { name: 'Winter trip: time away, no capacity' }))
-  change(modal(), 'Title', 'Home for Christmas')
+  change(modal(), 'Name', 'Home for Christmas')
   fireEvent.click(modal().getByRole('button', { name: 'Save' }))
   expect(screen.getByRole('button', { name: 'Home for Christmas: time away, no capacity' })).toBeTruthy()
 
@@ -773,16 +772,16 @@ test('time away can be edited and deleted from its banner, with Undo', () => {
   expect(screen.getByRole('button', { name: 'Home for Christmas: time away, no capacity' })).toBeTruthy()
 })
 
-// ---- Plain repeating chores from before still work ----
+// ---- Flexible repeating tasks (and old chores) ----
 
 function seedChore(rule) {
   localStorage.setItem(
     'dagen.templates.v1',
-    JSON.stringify([{ id: 'cook', title: 'Cook dinner', categoryId: 'meals', repeat: 'daily', weekday: 0, time: '18:00', durationMin: 60, ...rule }]),
+    JSON.stringify([{ id: 'cook', title: 'Cook dinner', repeat: 'daily', weekday: 0, time: '18:00', durationMin: 60, ...rule }]),
   )
 }
 
-test('an old daily chore appears today and on the days you visit, never twice', () => {
+test('a daily task appears today and on the days you visit, never twice', () => {
   seedChore({})
   render(<App />)
   expect(schedule().getAllByText('Cook dinner')).toHaveLength(1)
@@ -795,12 +794,26 @@ test('an old daily chore appears today and on the days you visit, never twice', 
   expect(schedule().getAllByText('Cook dinner')).toHaveLength(1)
 })
 
-test('deleting a chore clears it for that day only, and Undo brings it back', () => {
+test('one day of a flexible series can be moved on its own', () => {
   seedChore({})
   render(<App />)
 
   fireEvent.click(schedule().getByLabelText('Edit Cook dinner'))
-  fireEvent.click(modal().getByRole('button', { name: 'Delete this day only' }))
+  expect(modal().queryByLabelText('Repeats')).toBeNull()
+  change(modal(), 'Time', '19:30')
+  fireEvent.click(modal().getByRole('button', { name: 'Save' }))
+  expect(schedule().getByText('19:30')).toBeTruthy()
+
+  showDay(tomorrow)
+  expect(schedule().getByText('18:00')).toBeTruthy()
+})
+
+test('deleting one day of a series clears that day only, and Undo brings it back', () => {
+  seedChore({})
+  render(<App />)
+
+  fireEvent.click(schedule().getByLabelText('Edit Cook dinner'))
+  fireEvent.click(modal().getByRole('button', { name: 'Delete this one' }))
   expect(screen.queryByText('Cook dinner')).toBeNull()
 
   showDay(tomorrow)
@@ -812,27 +825,35 @@ test('deleting a chore clears it for that day only, and Undo brings it back', ()
   expect(saved('dagen.skipped.v1')).toEqual([])
 })
 
-test('a chore can be stopped in Areas and settings, keeping the copies already made', () => {
+test('a series can be edited and stopped in Areas and settings', () => {
   seedChore({})
   render(<App />)
   openTab('Areas and settings')
 
-  fireEvent.click(screen.getByLabelText('Delete the Cook dinner chore'))
+  fireEvent.click(screen.getByLabelText('Edit the Cook dinner series'))
+  expect(screen.getByRole('dialog', { name: 'Edit repeating task' })).toBeTruthy()
+  change(modal(), 'Title', 'Cook')
+  fireEvent.click(modal().getByRole('button', { name: 'Save' }))
+  expect(saved('dagen.templates.v1')[0].title).toBe('Cook')
+
+  fireEvent.click(screen.getByLabelText('Stop the Cook series'))
+  expect(saved('dagen.templates.v1')).toEqual([])
   openTab('Day')
-  expect(schedule().getByText('Cook dinner')).toBeTruthy()
-  showDay(tomorrow)
+  // Its undone copies from today on go with it.
   expect(screen.queryByText('Cook dinner')).toBeNull()
+  expect(screen.queryByText('Cook')).toBeNull()
 })
 
 // ---- Areas ----
 
 test('an Area can be added in Areas and settings, and is remembered', () => {
   render(<App />)
-  addArea({ name: 'Räckvidd (NAVET)', category: 'projects', hours: 20 })
+  addArea({ name: 'Räckvidd (NAVET)', hours: 20, prefix: 'RK' })
 
   const table = within(screen.getByRole('region', { name: 'Areas' }))
   const row = table.getByText('Räckvidd (NAVET)').closest('tr')
-  expect(within(row).getByText('Making')).toBeTruthy()
+  expect(within(row).getByText('Main calendar')).toBeTruthy()
+  expect(within(row).getByText('RK')).toBeTruthy()
   expect(within(row).getByText('Active')).toBeTruthy()
   expect(within(row).getByText('20h')).toBeTruthy()
   expect(within(row).getByText('never')).toBeTruthy()
@@ -856,19 +877,52 @@ test('an Area needs a name, and the budget cannot be negative', () => {
   expect(modal().getByRole('alert').textContent).toBe('Hours per month must be 0 or more.')
 })
 
-test('an Area can be edited, its life area included', () => {
+test('an Area can be edited, its Google colour included', () => {
   render(<App />)
-  addArea({ name: 'Swedish', category: 'learning' })
+  addArea({ name: 'Swedish' })
 
   fireEvent.click(screen.getByLabelText('Edit Swedish'))
   change(modal(), 'Name', 'Swedish B1')
   change(modal(), 'Status', 'maintain')
-  change(modal(), 'Life area', 'career')
+  fireEvent.click(modal().getByRole('radio', { name: 'Grape' }))
   fireEvent.click(modal().getByRole('button', { name: 'Save' }))
 
-  const row = screen.getByText('Swedish B1').closest('tr')
+  const row = areasCard().getByText('Swedish B1').closest('tr')
   expect(within(row).getByText('Maintain')).toBeTruthy()
-  expect(within(row).getByText('Career')).toBeTruthy()
+  expect(saved('dagen.areas.v1')[0]).toMatchObject({ name: 'Swedish B1', colorId: '3' })
+})
+
+test('a sub-area sits under its Area and takes its colour, calendar and prefix', () => {
+  render(<App />)
+  addArea({ name: 'KTH', prefix: 'KTH' })
+  fireEvent.click(screen.getByLabelText('Add a sub-area to KTH'))
+  expect(modal().getByLabelText('Sits under').value).not.toBe('')
+  // Status, budget and the quarter goal belong to the top-level Area.
+  expect(modal().queryByLabelText('Status')).toBeNull()
+  change(modal(), 'Name', 'DM2601')
+  fireEvent.click(modal().getByRole('button', { name: 'Add' }))
+
+  const [kth, dm] = saved('dagen.areas.v1')
+  expect(dm).toMatchObject({ name: 'DM2601', parentId: kth.id, colorId: null, calendarId: null, prefix: '' })
+  const row = areasCard().getByText('DM2601').closest('tr')
+  expect(row.className).toContain('sub')
+  expect(within(row).getByText('(parent’s)')).toBeTruthy()
+
+  openTab('Day')
+  addTask({ title: 'Read paper', time: '10:00', area: 'KTH › DM2601' })
+  expect(schedule().getByText(/KTH › DM2601 · 1h/)).toBeTruthy()
+})
+
+test('deleting an Area takes its sub-areas with it, and Undo brings both back', () => {
+  seedAreas([{ id: 'kth', name: 'KTH' }, { id: 'dm', name: 'DM2601', parentId: 'kth', colorId: null }])
+  render(<App />)
+  openTab('Areas and settings')
+
+  fireEvent.click(screen.getByLabelText('Edit KTH'))
+  fireEvent.click(modal().getByRole('button', { name: 'Delete' }))
+  expect(areasCard().queryByText('DM2601')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  expect(saved('dagen.areas.v1')).toHaveLength(2)
 })
 
 test('an unused Area is deleted straight away, with Undo', () => {
@@ -877,19 +931,19 @@ test('an unused Area is deleted straight away, with Undo', () => {
 
   fireEvent.click(screen.getByLabelText('Edit Gesture bloom'))
   fireEvent.click(modal().getByRole('button', { name: 'Delete' }))
-  expect(screen.queryByText('Gesture bloom')).toBeNull()
+  expect(areasCard().queryByText('Gesture bloom')).toBeNull()
 
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-  expect(screen.getByText('Gesture bloom')).toBeTruthy()
+  expect(areasCard().getByText('Gesture bloom')).toBeTruthy()
 })
 
-test('picking an Area in the task form sets the category, and the row shows the Area', () => {
-  seedAreas([{ id: 'a_rk', name: 'Räckvidd', categoryId: 'projects' }])
+test('picking an Area in the task form puts the task in it, and the row shows the Area', () => {
+  seedAreas([{ id: 'a_rk', name: 'Räckvidd' }])
   render(<App />)
   addTask({ title: 'Touch screen test', time: '10:00', area: 'Räckvidd' })
 
   expect(schedule().getByText(/Räckvidd · 1h/)).toBeTruthy()
-  expect(saved('dagen.tasks.v1')[0]).toMatchObject({ areaId: 'a_rk', categoryId: 'projects' })
+  expect(saved('dagen.tasks.v1')[0]).toMatchObject({ areaId: 'a_rk' })
 })
 
 test('deleting an Area with tasks asks twice, then archives it and keeps the name', () => {
@@ -903,10 +957,10 @@ test('deleting an Area with tasks asks twice, then archives it and keeps the nam
   expect(modal().getByRole('alert').textContent).toMatch(/Press Delete again to archive it/)
   fireEvent.click(modal().getByRole('button', { name: 'Delete' }))
 
-  const row = screen.getByText('Räckvidd').closest('tr')
+  const row = areasCard().getByText('Räckvidd').closest('tr')
   expect(within(row).getByText('Archived')).toBeTruthy()
   fireEvent.click(within(row).getByRole('button', { name: 'Restore Räckvidd' }))
-  expect(within(screen.getByText('Räckvidd').closest('tr')).getByText('Active')).toBeTruthy()
+  expect(within(areasCard().getByText('Räckvidd').closest('tr')).getByText('Active')).toBeTruthy()
 
   openTab('Day')
   expect(schedule().getByText(/Räckvidd/)).toBeTruthy()
@@ -995,127 +1049,13 @@ test('a day\'s name in the Week opens it on the Day', () => {
   expect(window.location.hash).toBe('#day')
 })
 
-// ---- The timer ----
-
-test('with nothing tracked yet, the Now bar offers Log time', () => {
-  render(<App />)
-  expect(nowBar().getByText('Nothing running')).toBeTruthy()
-  expect(nowBar().getByText('00:00:00')).toBeTruthy()
-  fireEvent.click(nowBar().getByRole('button', { name: 'Log time' }))
-  expect(screen.getByRole('dialog', { name: 'Log time' })).toBeTruthy()
-})
-
-test('Start on a block runs its timer, and the row says running', () => {
-  seed([{ id: 'a', title: 'Essay', start: `${today}T10:00`, categoryId: 'learning' }])
-  render(<App />)
-
-  fireEvent.click(schedule().getByLabelText('Start Essay'))
-  expect(nowBar().getByText('Essay')).toBeTruthy()
-  expect(nowBar().getByLabelText('Time so far').textContent).toMatch(/^\d\d:\d\d:\d\d$/)
-  expect(schedule().getByText('running')).toBeTruthy()
-})
-
-test('a running timer survives a reload', () => {
-  seedTimer(5)
-  render(<App />)
-  cleanup()
-  render(<App />)
-  expect(nowBar().getByText('Reading')).toBeTruthy()
-  expect(nowBar().getByLabelText('Time so far').textContent).toMatch(/^00:0[45]:\d\d$/)
-})
-
-test('stopping saves exactly one entry, shown in the day\'s time log', () => {
-  seedTimer(30)
-  render(<App />)
-  fireEvent.click(nowBar().getByRole('button', { name: 'Stop' }))
-
-  expect(saved('dagen.entries.v1')).toHaveLength(1)
-  expect(saved('dagen.entries.v1')[0]).toMatchObject({ label: 'Reading', source: 'timer', categoryId: 'learning' })
-
-  // An entry belongs to the day it started on: just after midnight, that's yesterday.
-  const startDay = saved('dagen.entries.v1')[0].start.slice(0, 10)
-  if (startDay !== today) showDay(startDay)
-  expect(timeLog().getByText('Reading')).toBeTruthy()
-  expect(timeLog().getByText(/30m · timer/)).toBeTruthy()
-})
-
-test('a new start stops the old timer and saves it', () => {
-  seedTimer(20)
-  seed([{ id: 'a', title: 'Essay', start: `${today}T10:00`, categoryId: 'learning' }])
-  render(<App />)
-
-  fireEvent.click(schedule().getByLabelText('Start Essay'))
-  expect(nowBar().getByText('Essay')).toBeTruthy()
-  expect(saved('dagen.entries.v1')).toHaveLength(1)
-})
-
-test('under a minute is thrown away, and the app says so', () => {
-  seed([{ id: 'a', title: 'Essay', start: `${today}T10:00` }])
-  render(<App />)
-  fireEvent.click(schedule().getByLabelText('Start Essay'))
-  fireEvent.click(nowBar().getByRole('button', { name: 'Stop' }))
-
-  expect(screen.getByText('Under a minute, so it wasn’t saved.')).toBeTruthy()
-  expect(saved('dagen.entries.v1')).toEqual([])
-})
-
-test('Resume restarts what was tracked most recently', () => {
-  seedTimer(15)
-  render(<App />)
-  fireEvent.click(nowBar().getByRole('button', { name: 'Stop' }))
-  fireEvent.click(nowBar().getByRole('button', { name: 'Resume Reading' }))
-  expect(nowBar().getByRole('button', { name: 'Stop' })).toBeTruthy()
-})
-
-test('a past block with nothing logged offers Log as planned, once', () => {
-  seed([{ id: 'a', title: 'Lab report', start: `${yesterday}T10:00`, durationMin: 90 }])
-  localStorage.setItem('dagen.rolloverAsked.v1', today)
-  render(<App />)
-  showDay(yesterday)
-
-  fireEvent.click(schedule().getByRole('button', { name: 'Log as planned' }))
-  expect(schedule().queryByRole('button', { name: 'Log as planned' })).toBeNull()
-  expect(timeLog().getByText(/10:00–11:30 · 1h 30m · as planned/)).toBeTruthy()
-})
-
-test('time can be logged by hand, and must end after it starts', () => {
-  render(<App />)
-  fireEvent.click(timeLog().getByRole('button', { name: 'Log time' }))
-  const form = modal()
-  change(form, 'What did you work on?', 'Sketching')
-  change(form, 'From', '14:00')
-  change(form, 'To', '14:00')
-  fireEvent.click(form.getByRole('button', { name: 'Add' }))
-  expect(form.getByRole('alert').textContent).toBe('The end must be after the start.')
-
-  change(form, 'To', '15:15')
-  fireEvent.click(form.getByRole('button', { name: 'Add' }))
-  expect(timeLog().getByText(/14:00–15:15 · 1h 15m · by hand/)).toBeTruthy()
-})
-
-test('an entry can be edited, and deleted with Undo', () => {
-  seedEntries([{ label: 'Reading', categoryId: 'learning', start: `${today}T09:00`, end: `${today}T10:00` }])
-  render(<App />)
-
-  fireEvent.click(timeLog().getByLabelText('Edit time: Reading'))
-  change(modal(), 'To', '10:30')
-  fireEvent.click(modal().getByRole('button', { name: 'Save' }))
-  expect(timeLog().getByText(/09:00–10:30 · 1h 30m · timer/)).toBeTruthy()
-
-  fireEvent.click(timeLog().getByLabelText('Edit time: Reading'))
-  fireEvent.click(modal().getByRole('button', { name: 'Delete' }))
-  expect(timeLog().queryByText('Reading')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
-  expect(timeLog().getByText('Reading')).toBeTruthy()
-})
-
 // ---- Month ----
 
 test('the Month states how much of the month is free', () => {
   window.history.replaceState(null, '', '/#month')
   render(<App />)
   expect(screen.getByRole('heading', { name: /^\w+ has \d+h free$/ })).toBeTruthy()
-  expect(screen.getByText(/0h planned · 0 deadlines · 0h tracked/)).toBeTruthy()
+  expect(screen.getByText(/0h planned · 0 deadlines · 0h done/)).toBeTruthy()
 })
 
 test('a deadline shows on its day in the calendar, and tapping opens the day', () => {
@@ -1201,29 +1141,35 @@ test('an outcome is written in the Area pop-up and shown for active Areas', () =
   expect(outcomes().getByText('Exhibit running at NAVET')).toBeTruthy()
 })
 
-// ---- Insights ----
+// ---- Insights: counted from tasks you tick off ----
 
-test('with nothing tracked, Insights says so and shows dashes, never NaN', () => {
+test('with nothing done, Insights says so and shows dashes, never NaN', () => {
   window.history.replaceState(null, '', '/#insights')
   render(<App />)
-  expect(screen.getByRole('heading', { name: 'Nothing tracked this week yet' })).toBeTruthy()
-  expect(within(screen.getByRole('group', { name: 'Estimates vs reality' })).getByText('—')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'Nothing done this week yet' })).toBeTruthy()
+  expect(within(screen.getByRole('group', { name: 'Done this period' })).getByText('—')).toBeTruthy()
   expect(screen.queryByText(/NaN/)).toBeNull()
 })
 
-test('Insights splits the week by life area', () => {
-  seedEntries([
-    { label: 'Exhibit', categoryId: 'projects', start: `${today}T00:00`, end: `${today}T03:00` },
-    { label: 'Lecture notes', categoryId: 'classes', start: `${today}T03:00`, end: `${today}T04:00` },
+test('Insights splits the week by top-level Area, a sub-area counting for its parent', () => {
+  seedAreas([
+    { id: 'kth', name: 'KTH' },
+    { id: 'dm', name: 'DM2601', parentId: 'kth', colorId: null },
+    { id: 'rk', name: 'Räckvidd' },
+  ])
+  seed([
+    { id: 'a', title: 'Exhibit', areaId: 'rk', day: today, durationMin: 120, status: 'done' },
+    { id: 'b', title: 'Lecture notes', areaId: 'dm', day: today, durationMin: 60, status: 'done' },
+    { id: 'c', title: 'Reading', areaId: 'kth', day: today, durationMin: 60, status: 'done' },
+    { id: 'd', title: 'Not yet', areaId: 'rk', day: today, durationMin: 60 },
   ])
   window.history.replaceState(null, '', '/#insights')
   render(<App />)
 
-  // No Areas: projects counts as Making, classes as Study.
-  expect(screen.getByRole('heading', { name: 'This week went to Making and Study' })).toBeTruthy()
-  const split = within(screen.getByRole('region', { name: 'By life area' }))
-  expect(split.getByText('3h · 75%')).toBeTruthy()
-  expect(split.getByText('1h · 25%')).toBeTruthy()
+  expect(screen.getByRole('heading', { name: 'This week went to KTH and Räckvidd' })).toBeTruthy()
+  const split = within(screen.getByRole('region', { name: 'By Area' }))
+  expect(split.getAllByText('2h · 50%')).toHaveLength(2)
+  expect(within(screen.getByRole('group', { name: 'Done this period' })).getByText('3')).toBeTruthy()
 })
 
 test('the most-behind and paused-but-used tiles name their Areas', () => {
@@ -1231,7 +1177,7 @@ test('the most-behind and paused-but-used tiles name their Areas', () => {
     { id: 'a_rk', name: 'Räckvidd', monthlyBudgetHours: 30 },
     { id: 'a_gb', name: 'Gesture bloom', status: 'paused' },
   ])
-  seedEntries([{ label: 'Bloom', areaId: 'a_gb', start: `${today}T00:00`, end: `${today}T00:30` }])
+  seed([{ id: 'b', title: 'Bloom', areaId: 'a_gb', day: today, durationMin: 30, status: 'done' }])
   window.history.replaceState(null, '', '/#insights')
   render(<App />)
 
@@ -1243,16 +1189,16 @@ test('the period switch moves to the month and the calendar quarter', () => {
   window.history.replaceState(null, '', '/#insights')
   render(<App />)
   fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: 'Month' }))
-  expect(screen.getByRole('heading', { name: /^Nothing tracked in \w+ yet$/ })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: /^Nothing done in \w+ yet$/ })).toBeTruthy()
   fireEvent.click(within(screen.getByRole('group', { name: 'Period' })).getByRole('button', { name: 'Quarter' }))
-  expect(screen.getByRole('heading', { name: /^Nothing tracked in (Jan – Mar|Apr – Jun|Jul – Sep|Oct – Dec) yet$/ })).toBeTruthy()
+  expect(screen.getByRole('heading', { name: /^Nothing done in (Jan – Mar|Apr – Jun|Jul – Sep|Oct – Dec) yet$/ })).toBeTruthy()
 })
 
 test('Areas touched per day shows the last 14 days', () => {
   seedAreas([{ id: 'a1', name: 'One' }, { id: 'a2', name: 'Two' }])
-  seedEntries([
-    { label: 'x', areaId: 'a1', start: `${today}T00:00`, end: `${today}T00:10` },
-    { label: 'y', areaId: 'a2', start: `${today}T00:10`, end: `${today}T00:20` },
+  seed([
+    { id: 'x', title: 'x', areaId: 'a1', day: today, status: 'done' },
+    { id: 'y', title: 'y', areaId: 'a2', day: today, status: 'done' },
   ])
   window.history.replaceState(null, '', '/#insights')
   render(<App />)
@@ -1276,7 +1222,7 @@ test('Import JSON checks the text, replaces everything, and can be undone', () =
   const exported = JSON.stringify({ app: 'dagen', version: 3, planner: { tasks: [{ id: 'new', title: 'Imported task', day: today, start: null }], areas: [] } })
   change(data, 'Paste an export', exported)
   fireEvent.click(data.getByRole('button', { name: 'Import JSON' }))
-  expect(screen.getByText('Imported 1 task, 0 Areas, 0 time entries.')).toBeTruthy()
+  expect(screen.getByText('Imported 1 task, 0 Areas, 0 repeating rules.')).toBeTruthy()
 
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
   openTab('Day')
@@ -1375,7 +1321,7 @@ test('All tasks: ticking marks a task done, and a click opens it in the pop-up t
 
   fireEvent.click(screen.getByRole('button', { name: 'Edit Write the essay' }))
   const form = modal()
-  change(form, 'Planned for (optional)', today)
+  change(form, 'Day', today)
   fireEvent.click(form.getByRole('button', { name: 'Save' }))
   expect(saved('dagen.tasks.v1')[0].day).toBe(today)
   expect(screen.getByRole('heading', { name: '1 open task, all with a day' })).toBeTruthy()

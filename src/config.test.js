@@ -1,41 +1,26 @@
 /*
-  config.test.js — checks the category list itself.
-
-  These tests don't check behaviour; they check that the data you edit by
-  hand stays valid. When you swap in your own categories, a typo here
-  turns a check red instead of quietly painting a section black.
+  config.test.js — checks the hand-edited lists in config.js stay valid.
 */
 
 import { describe, expect, test } from 'vitest'
-import { CATEGORIES, DEFAULT_CATEGORY_ID, getCategory } from './config.js'
+import { GOOGLE_COLORS, DEFAULT_COLOR_ID, TABS, DEFAULT_TAB, getColor } from './config.js'
 
-describe('categories', () => {
-  test('every id is unique', () => {
-    const ids = CATEGORIES.map((category) => category.id)
-    // A Set throws away duplicates, so if the sizes differ, there was one.
-    expect(new Set(ids).size).toBe(ids.length)
+describe('Google colours', () => {
+  test('are the 11 Google allows, numbered 1 to 11', () => {
+    expect(GOOGLE_COLORS.map((color) => color.id)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'])
   })
 
   test('every colour is a six-digit hex value', () => {
-    for (const category of CATEGORIES) {
-      // /^#[0-9a-f]{6}$/ means: a #, then exactly six characters 0-9 or a-f.
-      expect(category.hex).toMatch(/^#[0-9a-f]{6}$/)
-    }
+    for (const color of GOOGLE_COLORS) expect(color.hex).toMatch(/^#[0-9a-f]{6}$/)
   })
 
-  test('every Google colour id is one of the 11 Google allows', () => {
-    for (const category of CATEGORIES) {
-      const id = Number(category.googleColorId)
-      expect(id).toBeGreaterThanOrEqual(1)
-      expect(id).toBeLessThanOrEqual(11)
-    }
+  test('the default exists, and an unknown id gives null', () => {
+    expect(getColor(DEFAULT_COLOR_ID).name).toBe('Peacock')
+    expect(getColor(7).name).toBe('Peacock')
+    expect(getColor('12')).toBeNull()
   })
+})
 
-  test('the default category exists', () => {
-    expect(getCategory(DEFAULT_CATEGORY_ID).id).toBe(DEFAULT_CATEGORY_ID)
-  })
-
-  test('an unknown id falls back to the default instead of crashing', () => {
-    expect(getCategory('nonsense').id).toBe(DEFAULT_CATEGORY_ID)
-  })
+test('the default tab is one of the tabs', () => {
+  expect(TABS.some((tab) => tab.id === DEFAULT_TAB)).toBe(true)
 })

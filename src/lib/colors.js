@@ -1,21 +1,19 @@
 /*
   colors.js — which colour a thing is drawn in.
 
-  A task, a time entry or a block that belongs to an Area takes that
-  Area's life-area colour, so it matches the legend in the rail. One with
-  no Area falls back to its category's colour. (Google Calendar always
-  uses the category: see config.js.)
+  A task or a block that belongs to an Area takes that Area's colour (a
+  sub-area's own, or its parent's), the same colour it has in Google
+  Calendar. Anything with no Area is a quiet grey.
 */
 
-import { getCategory, getLifeArea } from '../config.js'
-import { findArea } from './areas.js'
+import { findArea, hexOf } from './areas.js'
 
-export function areaColor(area) {
-  return getLifeArea(area.life).hex
+export function areaColor(area, areas = []) {
+  return hexOf(areas, area)
 }
 
-// item: anything with areaId and categoryId (a task, an entry, a timer).
+// item: anything with an areaId (a task, a rule, a block from Google).
 export function itemColor(item, areas) {
   const area = item.areaId ? findArea(areas, item.areaId) : null
-  return area ? areaColor(area) : getCategory(item.categoryId).hex
+  return hexOf(areas, area)
 }

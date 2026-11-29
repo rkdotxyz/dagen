@@ -1,19 +1,20 @@
 /*
-  InsightsView.jsx — where the time actually went.
+  InsightsView.jsx — where the work actually went.
 
-  A Week / Month / Quarter switch (a calendar quarter), then the finding
-  as the headline ("November went to Study and Making; Career got 7%"),
-  then:
+  Dagen doesn't track time; "done" is the tasks you ticked off, at their
+  estimate (lib/done.js). A Week / Month / Quarter switch (a calendar
+  quarter), then the finding as the headline ("November went to KTH and
+  Räckvidd; Career got 7%"), then:
 
-    tiles      most behind plan · untouched longest · estimates vs
-               reality · paused but still used: the number first, then
-               what it's about
-    by life    tracked time split by the four life areas: one bar, and a
-               legend with hours and percentages (the legend is the table:
-               every slice is named in words, never by colour alone)
-    by Area    planned budget as an outline, tracked time as a fill
-    switching  how many Areas got time on each of the last 14 days
-    top 5      the labels that took the most hours
+    tiles      most behind plan · untouched longest · done this period ·
+               paused but still used: the number first, then what it's
+               about
+    by Area    done hours split by top-level Area: one bar, and a legend
+               with hours and percentages (the legend is the table: every
+               slice is named in words, never by colour alone)
+    budgets    each top-level Area's budget as an outline, done as a fill
+    switching  how many Areas got work done on each of the last 14 days
+    top 5      the tasks that took the most hours
 
   Every number comes from insights.js. With no data a tile shows "—" and
   a hint, never NaN.
@@ -21,26 +22,26 @@
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { LIFE_AREAS } from '../config.js'
-import { areaColor } from '../lib/colors.js'
+import { hexOf } from '../lib/areas.js'
+import { doneEntries } from '../lib/done.js'
 import { formatHours, formatShortDay, weekdayLetter } from '../lib/dates.js'
 import {
   BUSY_SWITCHING,
+  areaGroups,
   areasPerDay,
   balanceScore,
   budgetVsActual,
   categoryShares,
   entriesIn,
-  estimateAccuracy,
   insightsHeadline,
   longestUntouched,
   mostBehind,
   pausedButUsed,
+  hoursOfAreas,
   periodRange,
-  plannedByLife,
+  plannedByGroup,
   topLabels,
-  trackedByArea,
-  trackedByLife,
+  trackedByGroup,
 } from '../lib/insights.js'
 import ViewHead from './ViewHead.jsx'
 
@@ -64,33 +65,25 @@ function Tile({ label, value, detail }) {
   )
 }
 
-function InsightsView({ period, today, tasks, areas, entries, activeTimer, onChangePeriod }) {
+function InsightsView({ period, today, tasks, areas, onChangePeriod }) {
   const range = periodRange(period, today)
-  const now = new Date()
-  const inRange = entriesIn(range, entries, activeTimer, now)
-  // For "untouched longest" and the 14 days, every entry counts.
-  const allEntries = entriesIn({ from: '0000-01-01', to: '9999-12-31' }, entries, activeTimer, now)
+  // For "untouched longest" and the 14 days, everything done counts.
+  const allEntries = doneEntries(tasks)
+  const inRange = entriesIn(range, allEntries)
+  const groups = areaGroups(areas)
 
-  const tracked = trackedByLife(inRange, areas)
-  const planned = plannedByLife(range, tasks, today, areas)
-  const shares = categoryShares(tracked, LIFE_AREAS)
+  const tracked = trackedByGroup(inRange, areas)
+  const planned = plannedByGroup(range, tasks, today, areas)
+  const shares = categoryShares(tracked, groups)
   const total = Object.values(tracked).reduce((sum, hours) => sum + hours, 0)
-  const balance = balanceScore(planned, tracked, LIFE_AREAS)
+  const balance = balanceScore(planned, tracked, groups)
 
   const rows = budgetVsActual(areas, inRange, range)
   const behind = mostBehind(rows)
   const untouched = longestUntouched(areas, allEntries, today)
-  const accuracy = estimateAccuracy(tasks, entries, range)
   const paused = pausedButUsed(areas, inRange)
-  const byArea = trackedByArea(inRange)
-  const pausedHours = paused.reduce((sum, area) => sum + (byArea[area.id] ?? 0), 0)
-
-  let accuracyDetail = 'Tick off tasks you tracked time on'
-  if (accuracy !== null) {
-    const off = Math.round(Math.abs(accuracy - 1) * 100)
-    accuracyDetail =
-      off < 5 ? 'Your estimates are about right' : `Done tasks took ${off}% ${accuracy > 1 ? 'longer' : 'less time'} than planned`
-  }
+  const pausedHours = hoursOfAreas(areas, inRange, paused)
+  const doneCount = inRange.length
 
   const shown = rows.filter((row) => row.budget > 0 || row.actual > 0)
   const scale = Math.max(1, ...shown.map((row) => Math.max(row.budget, row.actual)))
@@ -100,8 +93,8 @@ function InsightsView({ period, today, tasks, areas, entries, activeTimer, onCha
   return (
     <section className="view" aria-label="Insights">
       <ViewHead
-        title={insightsHeadline(range, tracked, planned, LIFE_AREAS)}
-        sub={`${formatHours(total)} tracked between ${formatShortDay(range.from)} and ${formatShortDay(range.to)}`}
+        title={insightsHeadline(range, tracked, planned, groups)}
+        sub={`${formatHours(total)} done between ${formatShortDay(range.from)} and ${formatShortDay(range.to)}`}
       >
         <div className="segmented" role="group" aria-label="Period">
           {PERIODS.map((item) => (
@@ -136,9 +129,9 @@ function InsightsView({ period, today, tasks, areas, entries, activeTimer, onCha
           detail={untouched ? untouched.area.name : 'Add Areas to see this'}
         />
         <Tile
-          label="Estimates vs reality"
-          value={accuracy !== null ? `${(Math.round(accuracy * 10) / 10).toFixed(1)}×` : null}
-          detail={accuracyDetail}
+          label="Done this period"
+          value={doneCount > 0 ? String(doneCount) : null}
+          detail={doneCount > 0 ? `${doneCount === 1 ? 'task' : 'tasks'} · ${formatHours(total)}` : 'Tick off tasks to see this'}
         />
         <Tile
           label="Paused but still used"
@@ -147,14 +140,14 @@ function InsightsView({ period, today, tasks, areas, entries, activeTimer, onCha
         />
       </div>
 
-      <Card className="gap-2 py-3" role="region" aria-label="By life area">
+      <Card className="gap-2 py-3" role="region" aria-label="By Area">
         <CardHeader className="card-head">
-          <CardTitle>By life area</CardTitle>
+          <CardTitle>By Area</CardTitle>
           {balance !== null && <span className="meta">Balance with plan: {balance}/100</span>}
         </CardHeader>
         <CardContent>
           {shares.length === 0 ? (
-            <p className="empty">— Nothing tracked in this period. Start a timer or log time.</p>
+            <p className="empty">— Nothing done in this period yet. Tick off a task and it counts here.</p>
           ) : (
             <>
               {/* Decoration: the legend below says the same in words. */}
@@ -185,13 +178,13 @@ function InsightsView({ period, today, tasks, areas, entries, activeTimer, onCha
       </Card>
 
       <div className="grid2 insights-lower">
-        <Card className="gap-2 py-3" role="region" aria-label="Planned vs actual">
+        <Card className="gap-2 py-3" role="region" aria-label="Budget vs done">
           <CardHeader>
-            <CardTitle>Planned vs actual</CardTitle>
+            <CardTitle>Budget vs done</CardTitle>
           </CardHeader>
           <CardContent>
             {shown.length === 0 ? (
-              <p className="empty">— Give Areas a monthly budget, or track time on them.</p>
+              <p className="empty">— Give Areas a monthly budget, or tick off tasks in them.</p>
             ) : (
               <ul className="area-bars">
                 {shown.map((row) => {
@@ -204,7 +197,7 @@ function InsightsView({ period, today, tasks, areas, entries, activeTimer, onCha
                         <span className="area-bar-plan" style={{ width: `${(row.budget / scale) * 100}%` }} />
                         <span
                           className="area-bar-fill"
-                          style={{ width: `${(row.actual / scale) * 100}%`, backgroundColor: areaColor(row.area) }}
+                          style={{ width: `${(row.actual / scale) * 100}%`, backgroundColor: hexOf(areas, row.area) }}
                         />
                       </span>
                       <span className={low ? 'num clash-note' : 'num meta'}>{text}</span>
@@ -213,7 +206,7 @@ function InsightsView({ period, today, tasks, areas, entries, activeTimer, onCha
                 })}
               </ul>
             )}
-            <p className="meta">Outline: planned for this period · Fill: tracked</p>
+            <p className="meta">Outline: budget for this period · Fill: done</p>
           </CardContent>
         </Card>
 
@@ -238,7 +231,7 @@ function InsightsView({ period, today, tasks, areas, entries, activeTimer, onCha
                   </li>
                 ))}
               </ol>
-              <p className="meta">Last 14 days. Amber: {BUSY_SWITCHING} or more Areas in a day, lots of switching.</p>
+              <p className="meta">Last 14 days, by tasks ticked off. Amber: {BUSY_SWITCHING} or more Areas in a day, lots of switching.</p>
             </CardContent>
           </Card>
 
@@ -248,7 +241,7 @@ function InsightsView({ period, today, tasks, areas, entries, activeTimer, onCha
             </CardHeader>
             <CardContent>
               {top.length === 0 ? (
-                <p className="empty">— Nothing tracked in this period yet.</p>
+                <p className="empty">— Nothing done in this period yet.</p>
               ) : (
                 <ol className="top-labels">
                   {top.map((item) => (

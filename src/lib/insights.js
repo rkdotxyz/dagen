@@ -7,8 +7,8 @@
     planned  the length of tasks placed on days in the range, fixed and
              flexible, but only on days up to today: tomorrow's plan
              hasn't had its chance yet.
-    tracked  time entries that started in the range, plus the running
-             timer up to now.
+    done     tasks ticked off on days in the range, counted at their
+             estimate (done.js). Dagen doesn't track time any more.
 
   Every metric copes with no data at all: it returns null (or an empty
   list) rather than dividing by zero, so the screen can show "—" and a
@@ -17,13 +17,13 @@
   Like everything in lib/, "now" is passed in so tests can choose it.
 */
 
-import { CATEGORIES, DEFAULT_CATEGORY_ID, lifeFromCategory } from '../config.js'
-import { liveAreas } from './areas.js'
-import { addDays, daysBetween, startOfWeek, toStart } from './dates.js'
+import { NO_AREA_HEX } from '../config.js'
+import { childrenOf, findArea, hexOf, liveAreas, topAreaOf, topAreas } from './areas.js'
+import { addDays, daysBetween, startOfWeek } from './dates.js'
 import { shiftMonth, startOfMonth } from './month.js'
 import { quarterRange } from './quarter.js'
 import { dayOf } from './placement.js'
-import { entryMinutes } from './timer.js'
+import { entryMinutes } from './done.js'
 
 // The average month, for turning a monthly budget into a budget for any
 // number of days.
@@ -36,7 +36,7 @@ export const BUSY_SWITCHING = 6
 
 // The current week, month or calendar quarter (Jan–Mar, Apr–Jun, …), as
 // { from, to, name, within }: name starts a sentence ("November went
-// to…"), within ends one ("Nothing tracked in November yet").
+// to…"), within ends one ("Nothing done in November yet").
 export function periodRange(period, today) {
   if (period === 'week') {
     const from = startOfWeek(today)
@@ -58,30 +58,11 @@ export function periodRange(period, today) {
 
 const inRange = (day, range) => Boolean(day) && day >= range.from && day <= range.to
 
-// ---- Tracked time ----
+// ---- Done time ----
 
-// The running timer as if it were an entry ending now, so tracked time
-// includes what you're doing at this moment.
-export function timerAsEntry(timer, now) {
-  if (!timer) return null
-  return {
-    id: 'running',
-    taskId: timer.taskId ?? null,
-    areaId: timer.areaId ?? null,
-    categoryId: timer.categoryId ?? DEFAULT_CATEGORY_ID,
-    label: timer.label,
-    start: toStart(new Date(timer.startedAt)),
-    end: toStart(now),
-    source: 'timer',
-  }
-}
-
-// The entries that count for this range, the running timer included.
-export function entriesIn(range, entries, timer = null, now = new Date()) {
-  const running = timerAsEntry(timer, now)
-  return [...entries, ...(running ? [running] : [])].filter(
-    (entry) => typeof entry.start === 'string' && inRange(entry.start.slice(0, 10), range),
-  )
+// The done entries (done.js) whose day is in the range.
+export function entriesIn(range, entries) {
+  return entries.filter((entry) => inRange(entry.day, range))
 }
 
 // Adds hours up by some key: { [key]: hours }.
@@ -95,12 +76,13 @@ function sumBy(items, keyOf, minutesOf) {
   return totals
 }
 
-export function trackedByCategory(entries) {
-  return sumBy(entries, (entry) => entry.categoryId ?? DEFAULT_CATEGORY_ID, entryMinutes)
-}
-
 export function trackedByArea(entries) {
   return sumBy(entries, (entry) => entry.areaId, entryMinutes)
+}
+
+// An Area's hours, its sub-areas' included.
+function withChildren(totals, areas, area) {
+  return [area, ...childrenOf(areas, area.id)].reduce((sum, item) => sum + (totals[item.id] ?? 0), 0)
 }
 
 // ---- Planned time ----
@@ -114,32 +96,25 @@ export function plannedTasks(range, tasks, today) {
   })
 }
 
-export function plannedByCategory(range, tasks, today) {
-  return sumBy(
-    plannedTasks(range, tasks, today),
-    (task) => task.categoryId ?? DEFAULT_CATEGORY_ID,
-    (task) => task.durationMin,
-  )
-}
-
 export function plannedByArea(range, tasks, today) {
   return sumBy(plannedTasks(range, tasks, today), (task) => task.areaId, (task) => task.durationMin)
 }
 
 // ---- Budgets ----
 
-// Each Area's budget scaled to the range, next to what was tracked on it.
-// Paused and archived Areas are left out.
+// Each top-level Area's budget scaled to the range, next to what got
+// done in it (its sub-areas included). Paused and archived Areas are
+// left out.
 export function budgetVsActual(areas, entries, range) {
   const tracked = trackedByArea(entries)
   const days = daysBetween(range.from, range.to) + 1
 
-  return liveAreas(areas)
+  return topAreas(liveAreas(areas))
     .filter((area) => area.status !== 'paused')
     .map((area) => ({
       area: area,
       budget: ((area.monthlyBudgetHours ?? 0) * days) / DAYS_PER_MONTH,
-      actual: tracked[area.id] ?? 0,
+      actual: withChildren(tracked, areas, area),
     }))
 }
 
@@ -155,18 +130,19 @@ export function mostBehind(rows) {
   return worst
 }
 
-// The non-paused Area that has gone longest without any tracked time.
-// "Never" counts as longest of all. Looks at ALL entries, not just the
-// range: it's about how long it's been. null if there are no Areas.
+// The non-paused top-level Area that has gone longest without anything
+// done in it (or its sub-areas). "Never" counts as longest of all. Looks
+// at ALL entries, not just the range: it's about how long it's been. null
+// if there are no Areas.
 export function longestUntouched(areas, entries, today) {
   let longest = null
 
-  for (const area of liveAreas(areas).filter((item) => item.status !== 'paused')) {
+  for (const area of topAreas(liveAreas(areas)).filter((item) => item.status !== 'paused')) {
+    const ids = [area.id, ...childrenOf(areas, area.id).map((item) => item.id)]
     let last = null
     for (const entry of entries) {
-      if (entry.areaId !== area.id || typeof entry.start !== 'string') continue
-      const day = entry.start.slice(0, 10)
-      if (last === null || day > last) last = day
+      if (!ids.includes(entry.areaId)) continue
+      if (last === null || entry.day > last) last = entry.day
     }
 
     const days = last === null ? Infinity : daysBetween(last, today)
@@ -176,36 +152,17 @@ export function longestUntouched(areas, entries, today) {
   return longest
 }
 
-// Paused Areas that still got time in the range: a pause that isn't one.
+// Paused top-level Areas that still got work done in the range: a pause
+// that isn't one.
 export function pausedButUsed(areas, entries) {
   const tracked = trackedByArea(entries)
-  return liveAreas(areas).filter((area) => area.status === 'paused' && (tracked[area.id] ?? 0) > 0)
+  return topAreas(liveAreas(areas)).filter((area) => area.status === 'paused' && withChildren(tracked, areas, area) > 0)
 }
 
-// How long things really take compared with the estimate: for done tasks
-// (ticked in the range) that have tracked time, total tracked ÷ total
-// estimated. 1.4 means things take 40% longer than planned. null when
-// there's nothing to compare yet.
-export function estimateAccuracy(tasks, allEntries, range) {
-  const done = tasks.filter(
-    (task) =>
-      task.status === 'done' &&
-      typeof task.doneAt === 'string' &&
-      inRange(task.doneAt.slice(0, 10), range),
-  )
-
-  let estimated = 0
-  let tracked = 0
-  for (const task of done) {
-    const minutes = allEntries
-      .filter((entry) => entry.taskId === task.id)
-      .reduce((total, entry) => total + entryMinutes(entry), 0)
-    if (minutes === 0) continue
-    estimated += task.durationMin
-    tracked += minutes
-  }
-
-  return estimated > 0 ? tracked / estimated : null
+// The hours a list of Areas got, sub-areas included.
+export function hoursOfAreas(areas, entries, list) {
+  const tracked = trackedByArea(entries)
+  return list.reduce((sum, area) => sum + withChildren(tracked, areas, area), 0)
 }
 
 // How many different Areas got time on each of the last n days, oldest
@@ -215,7 +172,7 @@ export function areasPerDay(entries, today, n = 14) {
     const day = addDays(today, index - (n - 1))
     const areas = new Set(
       entries
-        .filter((entry) => entry.areaId && typeof entry.start === 'string' && entry.start.slice(0, 10) === day)
+        .filter((entry) => entry.areaId && entry.day === day)
         .map((entry) => entry.areaId),
     )
     return { day: day, count: areas.size }
@@ -231,32 +188,41 @@ export function topLabels(entries, n = 5) {
     .slice(0, n)
 }
 
-// ---- By life area ----
+// ---- By top-level Area ----
 //
-// Since the Horizon layout, Insights splits time by the four life areas
-// (config.js). An entry or task belongs to its Area's life area; one with
-// no Area is placed by its category (lifeFromCategory).
+// Insights splits hours by top-level Area: a sub-area's hours count for
+// its parent, and anything with no Area goes in "No Area".
 
-function lifeOf(item, areas) {
-  const area = item.areaId ? areas.find((candidate) => candidate.id === item.areaId) : null
-  return area?.life ?? lifeFromCategory(item.categoryId)
+export const NO_AREA = 'none'
+
+function groupOf(item, areas) {
+  const area = item.areaId ? findArea(areas, item.areaId) : null
+  return area ? topAreaOf(areas, area).id : NO_AREA
 }
 
-export function trackedByLife(entries, areas) {
-  return sumBy(entries, (entry) => lifeOf(entry, areas), entryMinutes)
+// The groups, in order: every top-level Area, then "No Area".
+export function areaGroups(areas) {
+  return [
+    ...topAreas(areas).map((area) => ({ id: area.id, name: area.name, hex: hexOf(areas, area) })),
+    { id: NO_AREA, name: 'No Area', hex: NO_AREA_HEX },
+  ]
 }
 
-export function plannedByLife(range, tasks, today, areas) {
-  return sumBy(plannedTasks(range, tasks, today), (task) => lifeOf(task, areas), (task) => task.durationMin)
+export function trackedByGroup(entries, areas) {
+  return sumBy(entries, (entry) => groupOf(entry, areas), entryMinutes)
+}
+
+export function plannedByGroup(range, tasks, today, areas) {
+  return sumBy(plannedTasks(range, tasks, today), (task) => groupOf(task, areas), (task) => task.durationMin)
 }
 
 // ---- Shares and balance ----
 
 // Hours per group as shares of the total, in the groups' order, with the
-// ones that have no hours left out: [{ category, hours, share }]. The
-// groups are the categories by default, or LIFE_AREAS (each has id and
-// name; "category" is just the key the group is under).
-export function categoryShares(totals, groups = CATEGORIES) {
+// ones that have no hours left out: [{ category, hours, share }]. Each
+// group has an id and a name (areaGroups); "category" is just the key the
+// group is under.
+export function categoryShares(totals, groups) {
   const sum = Object.values(totals).reduce((total, hours) => total + hours, 0)
   if (sum === 0) return []
   return groups.filter((group) => (totals[group.id] ?? 0) > 0).map((group) => ({
@@ -266,11 +232,11 @@ export function categoryShares(totals, groups = CATEGORIES) {
   }))
 }
 
-// How closely the split of tracked time matches the split of planned
+// How closely the split of done time matches the split of planned
 // time, 0 to 100. Each group's gap between its tracked share and its
 // planned share is added up; that total (at most 2) is scaled so 1.2
 // already counts as no match at all. null without both kinds of data.
-export function balanceScore(plannedTotals, trackedTotals, groups = CATEGORIES) {
+export function balanceScore(plannedTotals, trackedTotals, groups) {
   const planned = categoryShares(plannedTotals, groups)
   const tracked = categoryShares(trackedTotals, groups)
   if (planned.length === 0 || tracked.length === 0) return null
@@ -286,12 +252,12 @@ export function balanceScore(plannedTotals, trackedTotals, groups = CATEGORIES) 
 
 // ---- The headline ----
 
-// "November went to Study and Making; Career got 7%". The two groups
-// with the most tracked time, then the planned group that got the
+// "November went to KTH and Räckvidd; Job search got 7%". The two groups
+// with the most done, then the planned group that got the
 // smallest share, if it's a different one and got under 15%.
-export function insightsHeadline(range, trackedTotals, plannedTotals, groups = CATEGORIES) {
+export function insightsHeadline(range, trackedTotals, plannedTotals, groups) {
   const shares = categoryShares(trackedTotals, groups).sort((a, b) => b.share - a.share)
-  if (shares.length === 0) return `Nothing tracked ${range.within} yet`
+  if (shares.length === 0) return `Nothing done ${range.within} yet`
 
   const top = shares.slice(0, 2).map((item) => item.category.name)
   let sentence = `${range.name} went to ${top.join(' and ')}`

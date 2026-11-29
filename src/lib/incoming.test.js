@@ -5,7 +5,6 @@ import { applyIncoming, changesFrom, readSummary, taskIdOf } from './incoming.js
 const laundry = {
   id: 't1',
   title: 'Laundry',
-  categoryId: 'chores',
   start: '2026-10-05T14:00',
   durationMin: 90,
   tentative: false,
@@ -60,6 +59,22 @@ describe('reading an event', () => {
   })
 })
 
+describe("an Area's prefix", () => {
+  test('is taken off the title coming back', () => {
+    expect(readSummary('KTH · Read chapter 3', 'KTH')).toEqual({ title: 'Read chapter 3', tentative: false })
+    expect(readSummary('~ KTH · Read chapter 3', 'KTH')).toEqual({ title: 'Read chapter 3', tentative: true })
+    expect(readSummary('Other · Read', 'KTH').title).toBe('Other · Read')
+  })
+
+  test('a prefixed event that did not change changes nothing', () => {
+    const areas = [{ id: 'a_kth', name: 'KTH', parentId: null, colorId: '7', calendarId: null, prefix: 'KTH' }]
+    const read = { ...laundry, areaId: 'a_kth' }
+    const result = applyIncoming([event({ summary: 'KTH · Laundry' })], [read], sent, areas)
+    expect(result.tasks[0].title).toBe('Laundry')
+    expect(result.applied).toBe(0)
+  })
+})
+
 describe('applyIncoming', () => {
   test('a moved event moves the task', () => {
     const moved = event({
@@ -67,7 +82,7 @@ describe('applyIncoming', () => {
       end: { dateTime: '2026-10-05T17:30:00+02:00' },
     })
 
-    const result = applyIncoming([moved], [laundry], sent, signatureOf)
+    const result = applyIncoming([moved], [laundry], sent)
 
     expect(result.tasks[0].start).toBe('2026-10-05T16:00')
     expect(result.applied).toBe(1)
@@ -78,13 +93,13 @@ describe('applyIncoming', () => {
 
   test('removing the tilde confirms a tentative task', () => {
     const maybe = { ...laundry, tentative: true }
-    const result = applyIncoming([event()], [maybe], sent, signatureOf)
+    const result = applyIncoming([event()], [maybe], sent)
 
     expect(result.tasks[0].tentative).toBe(false)
   })
 
   test('a cancelled event deletes the task', () => {
-    const result = applyIncoming([event({ status: 'cancelled' })], [laundry], sent, signatureOf)
+    const result = applyIncoming([event({ status: 'cancelled' })], [laundry], sent)
 
     expect(result.tasks).toEqual([])
     expect(result.sent.t1).toBeUndefined()
@@ -92,24 +107,24 @@ describe('applyIncoming', () => {
 
   test('an event with no Dagen id is ignored', () => {
     const lecture = { id: 'x', summary: 'Föreläsning', start: {}, end: {} }
-    const result = applyIncoming([lecture], [laundry], sent, signatureOf)
+    const result = applyIncoming([lecture], [laundry], sent)
 
     expect(result.applied).toBe(0)
     expect(result.tasks).toEqual([laundry])
   })
 
   test('an unchanged event changes nothing', () => {
-    expect(applyIncoming([event()], [laundry], sent, signatureOf).applied).toBe(0)
+    expect(applyIncoming([event()], [laundry], sent).applied).toBe(0)
   })
 
   test('an event for a task this device no longer has is ignored', () => {
-    expect(applyIncoming([event()], [], sent, signatureOf).applied).toBe(0)
+    expect(applyIncoming([event()], [], sent).applied).toBe(0)
   })
 
   test('an all-day version of our event is left alone', () => {
     const allDay = event({ start: { date: '2026-10-05' }, end: { date: '2026-10-06' } })
 
-    expect(applyIncoming([allDay], [laundry], sent, signatureOf).applied).toBe(0)
+    expect(applyIncoming([allDay], [laundry], sent).applied).toBe(0)
   })
 })
 
@@ -122,21 +137,21 @@ describe('applyIncoming with tasks that have no start', () => {
       start: { dateTime: '2026-10-05T16:00:00+02:00' },
       end: { dateTime: '2026-10-05T16:30:00+02:00' },
     })
-    const result = applyIncoming([moved], [unplaced], sent, signatureOf)
+    const result = applyIncoming([moved], [unplaced], sent)
 
     expect(result.applied).toBe(0)
     expect(result.tasks[0]).toBe(unplaced)
   })
 
   test('the "cancelled" from removing its event does not delete the task', () => {
-    const result = applyIncoming([event({ status: 'cancelled' })], [unplaced], {}, signatureOf)
+    const result = applyIncoming([event({ status: 'cancelled' })], [unplaced], {})
     expect(result.tasks).toEqual([unplaced])
   })
 
   test('an old cancelled event does not delete a task that was placed again', () => {
     // Unplaced (event-1 deleted), then placed again: now it has event-2.
     const again = { t1: { eventId: 'event-2', signature: signatureOf(laundry) } }
-    const result = applyIncoming([event({ status: 'cancelled' })], [laundry], again, signatureOf)
+    const result = applyIncoming([event({ status: 'cancelled' })], [laundry], again)
 
     expect(result.tasks).toEqual([laundry])
     expect(result.applied).toBe(0)
@@ -148,7 +163,7 @@ describe('applyIncoming with tasks that have no start', () => {
       end: { dateTime: '2026-10-06T15:30:00+02:00' },
     })
     const task = { ...laundry, day: '2026-10-05' }
-    const result = applyIncoming([nextDay], [task], sent, signatureOf)
+    const result = applyIncoming([nextDay], [task], sent)
 
     expect(result.tasks[0]).toMatchObject({ start: '2026-10-06T14:00', day: '2026-10-06' })
   })
