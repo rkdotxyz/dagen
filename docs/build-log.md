@@ -372,3 +372,23 @@
 
 **Learned**
 - (fill in)
+
+
+## After v3.0: All tasks, a simpler rail, one sign-in
+
+**Date:** 2026-11-29
+
+**What I did**
+- An All tasks screen in the rail, between Day and Insights: every task in one table, with a day or without (fixed events and repeating copies stay on the calendar screens)
+- Show: Open · No day · Done · All, with counts; filters by Area (or no Area) and words in the title
+- Tick to mark done; click a title to edit it in the pop-up, where you can give it a day. A day or deadline that has passed shows in the warning colour
+- Rules in `src/lib/allTasks.js`, with tests. No new storage: tasks without a day were already saved (and synced to Supabase when signed in)
+- Folded the Quarter screen into the Month: triage and outcomes now sit under the month calendar (`QuarterAreas.jsx`), for the quarter the month is in. The timeline and its label rules are gone; an old `#quarter` link opens the Month
+- The rail is two groups, Day · Week · Month and All tasks · Insights · Areas and settings, and Dagen opens on the Day
+- One Google sign-in at the bottom of the rail (`AccountBox.jsx`) saves to your account and connects Google Calendar; one Sign out ends both. On a phone it's in Areas and settings, next to the busy calendars
+
+**What broke and how I fixed it**
+- (fill in)
+
+**Learned**
+- (fill in)

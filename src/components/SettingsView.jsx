@@ -5,8 +5,8 @@
                   month, when you last worked on it, and Edit. Archived
                   Areas sit greyed at the bottom, with Restore.
     Planning      free hours per day, the active Area limit, rollover
-    Account       Google sign-in, Google Calendar, and which calendars
-                  count as busy
+    Calendar      which Google calendars count as busy (signing in is at
+                  the bottom of the rail; on a phone, here too)
     Your data     copy or import the whole planner, or start empty
     Old chores    only if you have plain repeating chores from before
                   (new ones aren't made any more: use a weekly Event)
@@ -14,7 +14,6 @@
   Adding and editing Areas happens in the pop-up (AreaForm.jsx).
 */
 
-import { useState } from 'react'
 import { PencilIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,8 +23,7 @@ import { getLifeArea } from '../config.js'
 import { STATUS_NAMES, formatLastWorked, lastWorkedOn } from '../lib/areas.js'
 import { areaColor } from '../lib/colors.js'
 import { WEEKDAY_NAMES, formatDuration } from '../lib/dates.js'
-import AccountBar from './AccountBar.jsx'
-import CalendarBar from './CalendarBar.jsx'
+import AccountBox from './AccountBox.jsx'
 import CalendarPicker from './CalendarPicker.jsx'
 import DataSection from './DataSection.jsx'
 import ViewHead from './ViewHead.jsx'
@@ -223,8 +221,6 @@ function SettingsView({
   onImport,
   onClear,
 }) {
-  const [showCalendars, setShowCalendars] = useState(false)
-
   return (
     <section className="view" aria-label="Areas and settings">
       <ViewHead
@@ -237,15 +233,19 @@ function SettingsView({
       <div className="cards-grid">
         <PlanningSettings settings={settings} activeCount={activeCount} onChange={onChangeSettings} />
 
-        <Card className="gap-2 py-3" role="region" aria-label="Account">
+        <Card className="gap-2 py-3" role="region" aria-label="Google Calendar">
           <CardHeader>
-            <CardTitle>Account and Google Calendar</CardTitle>
+            <CardTitle>Google Calendar</CardTitle>
           </CardHeader>
           <CardContent>
-            <AccountBar {...account} />
-            <CalendarBar {...calendar} onChooseCalendars={() => setShowCalendars(!showCalendars)} />
-            {showCalendars && (
+            {/* The rail's bottom is hidden on a phone: sign in here instead. */}
+            <div className="phone-only">
+              <AccountBox {...account} />
+            </div>
+            {calendar.connected ? (
               <CalendarPicker calendars={calendar.calendars} chosen={calendar.chosen} onToggle={calendar.onToggle} />
+            ) : (
+              <p className="empty desktop-only">Sign in with Google at the bottom of the menu to choose which calendars count as busy.</p>
             )}
           </CardContent>
         </Card>

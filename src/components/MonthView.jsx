@@ -15,6 +15,9 @@
   Beside it (below on a phone), the monthly hour budgets: one row per
   Area that isn't paused, − and + to move it an hour at a time, and a bar
   of all budgets against the hours the month really has.
+
+  Below both, the quarter the month is in (QuarterAreas.jsx): which Areas
+  are active, maintained or paused, and each active Area's goal.
 */
 
 import { MinusIcon, PlusIcon } from 'lucide-react'
@@ -35,6 +38,7 @@ import {
   nudgedBudget,
   trackedHoursIn,
 } from '../lib/month.js'
+import QuarterAreas from './QuarterAreas.jsx'
 import ViewHead, { NavButtons } from './ViewHead.jsx'
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -147,6 +151,8 @@ function MonthView({
   onThisMonth,
   onOpenDay,
   onChangeBudget,
+  onChangeArea,
+  onEditArea,
 }) {
   const context = { tasks: tasks, busy: busy, settings: settings, away: away }
   const summary = monthSummary(monthDays(monthDay), context)
@@ -199,6 +205,15 @@ function MonthView({
           <Budgets areas={areas} summary={summary} onChangeBudget={onChangeBudget} />
         </aside>
       </div>
+
+      <QuarterAreas
+        monthDay={monthDay}
+        areas={areas}
+        entries={entries}
+        settings={settings}
+        onChangeArea={onChangeArea}
+        onEditArea={onEditArea}
+      />
     </section>
   )
 }

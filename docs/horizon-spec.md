@@ -424,3 +424,8 @@ Restructured after the "Horizon planner" prototype, keeping Dagen's colours and 
 - Life areas (Study, Career, Making, Life) on each Area, guessed from its category, reusing category colours; blocks and dots take their Area's life-area colour.
 - Week on phones: columns that scroll sideways. Keep the Priorities card.
 
+
+Later the same day:
+- The Quarter screen is folded into the Month: its triage and outcomes sit under the month calendar, for the quarter the month is in. The timeline is dropped (the calendar shows the dates).
+- The rail has two groups: Day · Week · Month, then All tasks · Insights · Areas and settings. Dagen opens on the Day.
+- One Google sign-in at the bottom of the rail does both the account and Google Calendar; one Sign out ends both.
