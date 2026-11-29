@@ -53,7 +53,7 @@ import SettingsView from './components/SettingsView.jsx'
 import Toast from './components/Toast.jsx'
 import WeekView from './components/WeekView.jsx'
 import Welcome from './components/Welcome.jsx'
-import { DEFAULT_CATEGORY_ID, DEFAULT_TAB, TABS } from './config.js'
+import { DEFAULT_CATEGORY_ID, DEFAULT_TAB, TABS, getCategory } from './config.js'
 import { showCounts } from './lib/allTasks.js'
 import { activeCount, createArea, isInUse, removeArea, updateArea } from './lib/areas.js'
 import { toBusyBlocks } from './lib/busy.js'
@@ -485,11 +485,19 @@ function App() {
         deleteEvent: (eventId) => deleteEvent(calendarToken, eventId),
       }
 
-      const result = await applyPlan(api, plan, sent, getCategory)
-
-      setSent(result.sent)
-      setFailures(result.failures)
-      setSending(false)
+      // finally: whatever goes wrong, "Sending…" always clears. An
+      // unexpected error counts as one failure, so the rail offers
+      // Reconnect instead of spinning forever.
+      try {
+        const result = await applyPlan(api, plan, sent, getCategory)
+        setSent(result.sent)
+        setFailures(result.failures)
+      } catch (error) {
+        console.error('Could not send to Google Calendar:', error.message)
+        setFailures((count) => Math.max(count, 1))
+      } finally {
+        setSending(false)
+      }
     }, 1200)
 
     return () => clearTimeout(timer)
