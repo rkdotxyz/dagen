@@ -388,7 +388,7 @@
 - One Google sign-in at the bottom of the rail (`AccountBox.jsx`) saves to your account and connects Google Calendar; one Sign out ends both. On a phone it's in Areas and settings, next to the busy calendars
 
 **What broke and how I fixed it**
-- (fill in)
+- Tasks never reached Google Calendar and the rail said "Sending…" forever. The Horizon layout PR had dropped the `getCategory` import in App.jsx, so every send crashed before its first request (no test covers a real token). Restored the import, made "Sending…" always clear (try/finally), and turned on oxlint's `no-undef` so a missing import fails the check
 
 **Learned**
 - (fill in)
