@@ -2,38 +2,53 @@
   Rail.jsx — the screens, down the left side (on a phone, a row along
   the top).
 
-  From the widest horizon to the narrowest: Quarter, Month, Week, Day,
-  then All tasks, Insights (the mirror) and Areas and settings. Each tab
-  carries a small note of where that screen is ("W48", "Nov", "12 open"),
-  the legend explains the colours, and the line at the bottom says
-  where your planner is saved. On a phone the legend and that line are
-  hidden to save room.
+  Two groups of screens:
+    the calendar      Day · Week · Month (the month also holds the quarter)
+    everything else   All tasks · Insights · Areas and settings
+  Each tab carries a small note of where that screen is ("Sun 29", "W48",
+  "Nov", "12 open").
+
+  At the bottom: the legend for the colours, and the account box (one
+  Google sign-in for your account and Google Calendar). On a phone both
+  are hidden to save room; Areas and settings has the account box there.
 */
 
 import { LIFE_AREAS, TABS } from '../config.js'
+import AccountBox from './AccountBox.jsx'
 
-function Rail({ tab, notes, saved, onChange }) {
+const GROUPS = [
+  { id: 'plan', name: 'Calendar' },
+  { id: 'more', name: 'More' },
+]
+
+function Rail({ tab, notes, account, onChange }) {
   return (
-    <nav className="rail" aria-label="Views">
+    <div className="rail">
       <div className="brand">
         <span className="brand-ring" aria-hidden="true" />
         Dagen
       </div>
 
-      {TABS.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          className={item.id === tab ? 'rail-tab on' : 'rail-tab'}
-          // aria-current tells a screen reader which screen you're on.
-          aria-current={item.id === tab ? 'page' : undefined}
-          aria-label={item.name}
-          onClick={() => onChange(item.id)}
-        >
-          <span>{item.name}</span>
-          {notes[item.id] && <small aria-hidden="true">{notes[item.id]}</small>}
-        </button>
-      ))}
+      <nav className="rail-nav" aria-label="Views">
+        {GROUPS.map((group) => (
+          <div key={group.id} className="rail-group" role="group" aria-label={group.name}>
+            {TABS.filter((item) => item.group === group.id).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={item.id === tab ? 'rail-tab on' : 'rail-tab'}
+                // aria-current tells a screen reader which screen you're on.
+                aria-current={item.id === tab ? 'page' : undefined}
+                aria-label={item.name}
+                onClick={() => onChange(item.id)}
+              >
+                <span>{item.name}</span>
+                {notes[item.id] && <small aria-hidden="true">{notes[item.id]}</small>}
+              </button>
+            ))}
+          </div>
+        ))}
+      </nav>
 
       <div className="rail-foot">
         <ul className="legend" aria-label="Colours">
@@ -48,9 +63,9 @@ function Rail({ tab, notes, saved, onChange }) {
             Fixed event
           </li>
         </ul>
-        <p className="sync">{saved}</p>
+        <AccountBox {...account} />
       </div>
-    </nav>
+    </div>
   )
 }
 

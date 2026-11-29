@@ -31,7 +31,8 @@
   After v3.0 there's an All tasks screen: every task in one table, with
   a day or without, and filters (allTasks.js).
 
-  Since Phase 15 there's a Quarter screen (triage, a timeline, outcomes),
+  Since Phase 15 there's a Quarter screen (triage, a timeline, outcomes;
+  folded into the bottom of the Month screen after v3.0),
   and away blocks can be added in the Areas panel.
 
   Since Phase 13 it runs the one timer (timer.js): starting a task stops
@@ -46,7 +47,6 @@ import Editor from './components/Editor.jsx'
 import InsightsView from './components/InsightsView.jsx'
 import MonthView from './components/MonthView.jsx'
 import NowBar from './components/NowBar.jsx'
-import QuarterView from './components/QuarterView.jsx'
 import Rail from './components/Rail.jsx'
 import RolloverPrompt from './components/RolloverPrompt.jsx'
 import SettingsView from './components/SettingsView.jsx'
@@ -63,7 +63,6 @@ import { daySummary } from './lib/capacity.js'
 import { monthWeekStarts, shiftMonth } from './lib/month.js'
 import { halved, itemsOn, placeOn, toPlaceList } from './lib/planning.js'
 import { dropFutureCopies, eventRecord } from './lib/events.js'
-import { quarterRange } from './lib/quarter.js'
 import { rollOver, rolloverCandidates } from './lib/rollover.js'
 import { putBack } from './lib/undo.js'
 import {
@@ -163,14 +162,20 @@ function fillDays(tasks, days, templates, skipped) {
   return days.reduce((current, day) => fillChores(current, day, templates, skipped), tasks)
 }
 
+// Screens that were folded into another: an old #quarter link (or a saved
+// tab) opens the Month, which now holds the quarter's Areas.
+const MOVED_TABS = { quarter: 'month' }
+
+// The screen an id names, if it's one that exists.
+function knownTab(id) {
+  const current = MOVED_TABS[id] ?? id
+  return TABS.some((tab) => tab.id === current && tab.ready) ? current : null
+}
+
 // Which screen to open on: the address says (#week), otherwise the last
-// one you used, otherwise the Week screen. Only screens that exist yet are accepted.
+// one you used, otherwise the Day screen.
 function initialTab() {
-  const ready = (id) => TABS.some((tab) => tab.id === id && tab.ready)
-  const fromHash = window.location.hash.replace('#', '')
-  if (ready(fromHash)) return fromHash
-  const saved = loadTab()
-  return ready(saved) ? saved : DEFAULT_TAB
+  return knownTab(window.location.hash.replace('#', '')) ?? knownTab(loadTab()) ?? DEFAULT_TAB
 }
 
 // How long the Undo toast stays.
@@ -218,8 +223,6 @@ function App() {
   const [weekDay, setWeekDay] = useState(() => todayISO())
   // And the Month screen's place: any day in the month it shows.
   const [monthDay, setMonthDay] = useState(() => todayISO())
-  // And the Quarter screen's: its three months start from this day's month.
-  const [quarterDay, setQuarterDay] = useState(() => todayISO())
   // Which period the Insights screen looks at: week, month or quarter.
   const [insightsPeriod, setInsightsPeriod] = useState('week')
   // The day the rollover question was last answered.
@@ -342,8 +345,8 @@ function App() {
   // The back button changes the address; follow it to that screen.
   useEffect(() => {
     function followHash() {
-      const id = window.location.hash.replace('#', '')
-      if (TABS.some((item) => item.id === id && item.ready)) setTab(id)
+      const id = knownTab(window.location.hash.replace('#', ''))
+      if (id) setTab(id)
     }
 
     window.addEventListener('hashchange', followHash)
@@ -1010,15 +1013,12 @@ function App() {
 
   // The small notes beside each tab in the rail: where each screen is.
   const shortMonth = (day) => new Date(`${day}T12:00`).toLocaleDateString('en-GB', { month: 'short' })
-  const quarter = quarterRange(quarterDay)
   const notes = {
-    quarter: `${shortMonth(quarter.start)}–${shortMonth(addDays(quarter.end, -1))}`,
     month: shortMonth(monthDay),
     week: `W${isoWeek(weekDay)}`,
     day: formatShortDay(selectedDay).split(' ').slice(0, 2).join(' '),
     tasks: `${showCounts(tasks).open} open`,
   }
-  const saved = !isConfigured || !session ? 'Saved on this device only' : syncing ? 'Saving…' : 'Saved to your account'
 
   // The day's time entries, and how much was tracked (running timer too).
   const dayEntries = entriesOn(selectedDay, entries)
@@ -1028,16 +1028,37 @@ function App() {
       ? elapsedSeconds(activeTimer) / 3600
       : 0)
 
+  // One Google sign-in for both: your account (Supabase) and Google
+  // Calendar. Asking for the calendar permission every time means signing
+  // in always connects the calendar too, and Reconnect is the same click.
   const signIn = () =>
     supabase.auth.signInWithOAuth({
       provider: 'google',
-      // Come back to the page you're on, wherever it's running.
-      options: { redirectTo: window.location.origin },
+      options: {
+        scopes: CALENDAR_SCOPES,
+        // Ask Google for the permission screen even if you've approved
+        // before, so signing in always hands over a fresh calendar token.
+        queryParams: { access_type: 'offline', prompt: 'consent' },
+        // Come back to the page you're on, wherever it's running.
+        redirectTo: window.location.origin,
+      },
     })
+
+  // What the account box shows, at the bottom of the rail and in settings.
+  const account = {
+    isConfigured: isConfigured,
+    session: session,
+    calendarConnected: Boolean(calendarToken),
+    syncing: syncing,
+    sending: sending,
+    failures: failures,
+    onSignIn: signIn,
+    onSignOut: () => supabase.auth.signOut(),
+  }
 
   return (
     <div className="shell">
-      <Rail tab={tab} notes={notes} saved={saved} onChange={changeTab} />
+      <Rail tab={tab} notes={notes} account={account} onChange={changeTab} />
 
       <main className="main">
         {/* Sticky: what's running stays in view on every screen. */}
@@ -1063,22 +1084,6 @@ function App() {
           />
         )}
 
-        {tab === 'quarter' && (
-          <QuarterView
-            quarterDay={quarterDay}
-            today={today}
-            tasks={tasks}
-            areas={areas}
-            entries={entries}
-            away={away}
-            settings={settings}
-            onShiftQuarter={(amount) => setQuarterDay(shiftMonth(quarterRange(quarterDay).start, amount * 3))}
-            onThisQuarter={() => setQuarterDay(today)}
-            onChangeArea={changeArea}
-            onEditArea={(id) => openForm({ kind: 'area', target: { type: 'area', id: id } })}
-          />
-        )}
-
         {tab === 'month' && (
           <MonthView
             monthDay={monthDay}
@@ -1095,6 +1100,8 @@ function App() {
             onThisMonth={() => setMonthDay(today)}
             onOpenDay={openDay}
             onChangeBudget={(id, hours) => changeArea(id, { monthlyBudgetHours: hours })}
+            onChangeArea={changeArea}
+            onEditArea={(id) => openForm({ kind: 'area', target: { type: 'area', id: id } })}
           />
         )}
 
@@ -1183,35 +1190,15 @@ function App() {
             templates={templates}
             settings={settings}
             activeCount={activeCount(areas)}
-            account={{
-              isConfigured: isConfigured,
-              session: session,
-              syncing: syncing,
-              onSignIn: signIn,
-              onSignOut: () => supabase.auth.signOut(),
-            }}
+            account={account}
             calendar={{
-              session: session,
-              token: calendarToken,
-              failures: failures,
-              sending: sending,
+              connected: Boolean(calendarToken),
               calendars: calendars,
               chosen: busyCalendars,
               onToggle: (id) =>
                 setBusyCalendars(
                   busyCalendars.includes(id) ? busyCalendars.filter((item) => item !== id) : [...busyCalendars, id],
                 ),
-              onConnect: () =>
-                supabase.auth.signInWithOAuth({
-                  provider: 'google',
-                  options: {
-                    scopes: CALENDAR_SCOPES,
-                    // Ask Google to show the permission screen even if
-                    // you've approved before, so connecting always connects.
-                    queryParams: { access_type: 'offline', prompt: 'consent' },
-                    redirectTo: window.location.origin,
-                  },
-                }),
             }}
             onEditArea={(id) => openForm({ kind: 'area', target: { type: 'area', id: id } })}
             onAddArea={() => openForm({ kind: 'area' })}

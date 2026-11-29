@@ -3,15 +3,15 @@
 
 *Dagen* is Swedish for "the day". It's a phone-first planner (an installable web app) that works across four horizons, the day, the week, the month and the quarter, and tracks where your time actually goes.
 
-**Status:** v3.0, "Dagen Horizon", is complete (Phases 0–17), laid out like the Horizon prototype: a rail of screens from the quarter down to the day, a Now bar, and one pop-up for adding anything. The plan it was built from is in [`docs/horizon-spec.md`](docs/horizon-spec.md). The look is a plain shadcn/ui base for now; the design comes later.
+**Status:** v3.0, "Dagen Horizon", is complete (Phases 0–17), laid out like the Horizon prototype: a rail with the calendar screens (Day, Week, Month) and the rest (All tasks, Insights, settings), a Now bar, and one pop-up for adding anything. The plan it was built from is in [`docs/horizon-spec.md`](docs/horizon-spec.md). The look is a plain shadcn/ui base for now; the design comes later.
 
 | Week | Day (phone) |
 |---|---|
 | ![The Week screen: seven days with fixed events, free hours, priorities and To place](docs/screenshots/week-desktop.png) | ![The Day screen on a phone: the week strip, free hours and the capacity bar](docs/screenshots/day-phone.png) |
 
-| Month | Quarter | Insights |
-|---|---|---|
-| ![The Month screen: a calendar with deadlines and monthly budgets](docs/screenshots/month-desktop.png) | ![The Quarter screen: triage, outcomes and the timeline](docs/screenshots/quarter-desktop.png) | ![The Insights screen: tiles, the split by category and planned vs actual](docs/screenshots/insights-desktop.png) |
+| Month | Insights |
+|---|---|
+| ![The Month screen: a calendar with deadlines and monthly budgets](docs/screenshots/month-desktop.png) | ![The Insights screen: tiles, the split by life area and planned vs actual](docs/screenshots/insights-desktop.png) |
 
 ## What it does
 
@@ -19,8 +19,7 @@
 
 - **Day:** a headline that states the finding ("Friday · 3h free" or "Friday is overpacked by 0.5h"), the week strip, a fixed / planned / free bar, the day as a schedule with big times on the left (Start, or Log as planned), "Pull in a task", and the day's time log.
 - **Week:** the main planning screen. It has seven days, this week's priorities, and **To place**, for tasks without a day. Deadlines turn into "start by" pills. On a computer you can drag tasks between days.
-- **Month:** a calendar of deadlines and one-off events, plus each Area's monthly hour budget, checked against the time the month really has.
-- **Quarter:** triage your Areas into Active, Maintain and Paused. There's also a three-month timeline (with labels that never overlap) and each Area's goal for the quarter.
+- **Month:** a calendar of deadlines and one-off events, plus each Area's monthly hour budget, checked against the time the month really has. Below it, the quarter the month is in: triage your Areas into Active, Maintain and Paused, and each active Area's goal for the quarter.
 - **All tasks:** every task in one table, with a day or without. Filter by open, no day, done, Area or words in the title, tick tasks off, and click one to edit it or give it a day.
 - **Insights:** planned against tracked, for the week, month or quarter. It shows what's most behind, what's untouched, how good your estimates are, and where the hours went.
 - **Areas:** each thing you're involved in (a course, a project, the job search) has a life area (Study, Career, Making, Life), a status and a monthly budget. Its life area colours its tasks and splits Insights; its category sets the colour in Google Calendar.
@@ -36,7 +35,7 @@
   - Undo after every delete.
   - Copy or import the whole planner as JSON.
   - It's installable as a PWA, and works at 360px wide.
-- **Sync:** Google sign-in, cloud save (Supabase), and two-way Google Calendar sync for timed tasks.
+- **Sync:** one Google sign-in, at the bottom of the rail, saves to the cloud (Supabase) and connects Google Calendar (two-way sync for timed tasks). One Sign out ends both.
 
 ## Run it locally
 

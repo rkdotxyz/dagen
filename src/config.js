@@ -55,21 +55,20 @@ export const PUSHED_LIMIT = 3
 // The most priorities shown for a week. More than five isn't a priority.
 export const MAX_PRIORITIES = 5
 
-// The screens, in the order of the rail: from the widest horizon down to
-// the day, then every task in one list, the mirror (Insights) and the
-// settings. "ready" turns a tab on as its phase arrives.
+// The screens, in the order of the rail, in two groups: the calendar
+// (from today out to the month) and everything else. "ready" turns a tab
+// on as its phase arrives.
 export const TABS = [
-  { id: 'quarter', name: 'Quarter', ready: true },
-  { id: 'month', name: 'Month', ready: true },
-  { id: 'week', name: 'Week', ready: true },
-  { id: 'day', name: 'Day', ready: true },
-  { id: 'tasks', name: 'All tasks', ready: true },
-  { id: 'insights', name: 'Insights', ready: true },
-  { id: 'areas', name: 'Areas and settings', ready: true },
+  { id: 'day', name: 'Day', group: 'plan', ready: true },
+  { id: 'week', name: 'Week', group: 'plan', ready: true },
+  { id: 'month', name: 'Month', group: 'plan', ready: true },
+  { id: 'tasks', name: 'All tasks', group: 'more', ready: true },
+  { id: 'insights', name: 'Insights', group: 'more', ready: true },
+  { id: 'areas', name: 'Areas and settings', group: 'more', ready: true },
 ]
 
 // The screen Dagen opens on when the address doesn't name one.
-export const DEFAULT_TAB = 'week'
+export const DEFAULT_TAB = 'day'
 
 // ---- Life areas ----
 //
