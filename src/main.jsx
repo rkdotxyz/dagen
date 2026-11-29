@@ -25,8 +25,6 @@ if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('seed
       storage.saveSkipped(planner.skipped)
       storage.saveCollapsed(planner.collapsed)
       storage.saveAreas(planner.areas)
-      storage.saveEntries(planner.entries)
-      storage.saveTimer(planner.activeTimer)
       storage.saveAway(planner.away)
       storage.saveSettings(planner.settings)
       // Drop "?seed=horizon" from the address, so a reload keeps your

@@ -30,8 +30,6 @@ const planner = {
   skipped: ['c1:2026-10-05'],
   collapsed: ['social'],
   areas: [migrateArea({ id: 'a_rk', name: 'Räckvidd', categoryId: 'projects' })],
-  entries: [],
-  activeTimer: null,
   away: [],
   settings: DEFAULT_SETTINGS,
 }
@@ -57,15 +55,14 @@ function fakeClient({ row = null, error = null } = {}) {
 }
 
 describe('planner shape', () => {
-  // Changed in Phase 11 (on purpose): five new fields travel too.
+  // Changed in the Areas rework (on purpose): time entries and the timer
+  // went with time tracking.
   test('keeps the planner fields and nothing else', () => {
-    const extra = { ...planner, somethingElse: 'should not travel' }
+    const extra = { ...planner, somethingElse: 'should not travel', entries: [{ id: 'e' }] }
     expect(Object.keys(toPlanner(extra)).sort()).toEqual([
-      'activeTimer',
       'areas',
       'away',
       'collapsed',
-      'entries',
       'settings',
       'skipped',
       'tasks',
@@ -82,8 +79,6 @@ describe('planner shape', () => {
       skipped: [],
       collapsed: [],
       areas: [],
-      entries: [],
-      activeTimer: null,
       away: [],
       settings: DEFAULT_SETTINGS,
     })
@@ -135,9 +130,9 @@ describe('planner shape', () => {
     expect(fromPlanner(row).tasks[0]).toMatchObject({ start: null, day: null })
   })
 
-  test('a damaged timer or settings value falls back to the default', () => {
+  test('a damaged settings value falls back to the default, and an old timer is not read', () => {
     const loaded = fromPlanner({ activeTimer: 'oops', settings: { capacity: 'x' } })
-    expect(loaded.activeTimer).toBeNull()
+    expect(loaded).not.toHaveProperty('activeTimer')
     expect(loaded.settings).toEqual(DEFAULT_SETTINGS)
   })
 })

@@ -8,12 +8,14 @@
   Each tab carries a small note of where that screen is ("Sun 29", "W48",
   "Nov", "12 open").
 
-  At the bottom: the legend for the colours, and the account box (one
+  At the bottom: the legend (your top-level Areas and their colours), and
+  the account box (one
   Google sign-in for your account and Google Calendar). On a phone both
   are hidden to save room; Areas and settings has the account box there.
 */
 
-import { LIFE_AREAS, TABS } from '../config.js'
+import { TABS } from '../config.js'
+import { hexOf, liveAreas, topAreas } from '../lib/areas.js'
 import AccountBox from './AccountBox.jsx'
 
 const GROUPS = [
@@ -21,7 +23,11 @@ const GROUPS = [
   { id: 'more', name: 'More' },
 ]
 
-function Rail({ tab, notes, account, onChange }) {
+// The legend lists your top-level Areas, at most this many.
+const LEGEND_MAX = 8
+
+function Rail({ tab, notes, areas, account, onChange }) {
+  const tops = topAreas(liveAreas(areas))
   return (
     <div className="rail">
       <div className="brand">
@@ -52,12 +58,13 @@ function Rail({ tab, notes, account, onChange }) {
 
       <div className="rail-foot">
         <ul className="legend" aria-label="Colours">
-          {LIFE_AREAS.map((life) => (
-            <li key={life.id}>
-              <span className="dot" style={{ backgroundColor: life.hex }} />
-              {life.name}
+          {tops.slice(0, LEGEND_MAX).map((area) => (
+            <li key={area.id}>
+              <span className="dot" style={{ backgroundColor: hexOf(areas, area) }} />
+              {area.name}
             </li>
           ))}
+          {tops.length > LEGEND_MAX && <li>+ {tops.length - LEGEND_MAX} more</li>}
           <li>
             <span className="dot fixed-swatch" />
             Fixed event

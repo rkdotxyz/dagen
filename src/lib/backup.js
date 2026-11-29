@@ -1,8 +1,8 @@
 /*
   backup.js — your whole planner as text, and back again.
 
-  "Copy as JSON" puts everything (tasks, rules, Areas, time entries, away
-  blocks, settings) on the clipboard as one block of text: a backup, or a
+  "Copy as JSON" puts everything (tasks, rules, Areas, away blocks,
+  settings) on the clipboard as one block of text: a backup, or a
   way to move to another device without signing in. "Import JSON" reads
   such a block and replaces the planner with it.
 
@@ -47,12 +47,12 @@ export function parseImport(text) {
   return { planner: fromPlanner(planner) }
 }
 
-// "12 tasks, 5 Areas, 40 time entries": what an import brings.
+// "12 tasks, 5 Areas, 3 repeating rules": what an import brings.
 export function describePlanner(planner) {
   const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
   return [
     count(planner.tasks.length, 'task', 'tasks'),
     count(planner.areas.length, 'Area', 'Areas'),
-    count(planner.entries.length, 'time entry', 'time entries'),
+    count(planner.templates.length, 'repeating rule', 'repeating rules'),
   ].join(', ')
 }

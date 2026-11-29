@@ -9,8 +9,9 @@
   (scrolling sideways inside their own box on a phone). Each day says its
   free hours and lists its blocks in time order: fixed ones (fixed events,
   lectures from your busy calendars) carry a lock and a solid band, so
-  they read differently without relying on colour. Click a block to edit
-  it, ▶ to time it. Today's column is tinted.
+  they read differently without relying on colour. Events from your
+  Google calendars take their Area's colour. Click any block to edit it.
+  Today's column is tinted.
 
   Beside the days (below them on a phone): this week's priorities, and
   To place. On a computer, tasks can be dragged between To place and the
@@ -20,7 +21,7 @@
 */
 
 import { useState } from 'react'
-import { LockIcon, PlayIcon, StarIcon } from 'lucide-react'
+import { LockIcon, StarIcon } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { isFixedItem, weekSummary } from '../lib/capacity.js'
 import { itemColor } from '../lib/colors.js'
@@ -38,15 +39,13 @@ function whenOf(item) {
 }
 
 // One block in a day's column.
-function Block({ item, areas, conflicts, timer, onEdit, onDragStart }) {
+function Block({ item, areas, conflicts, onEdit, onDragStart }) {
   const isBusy = Boolean(item.external)
   const isDone = item.status === 'done'
-  const running = timer.runningTaskId === item.id
   const classNames = [
     'blk',
     isFixedItem(item) && 'is-fixed',
     isDone && 'done',
-    running && 'run',
     conflicts.length > 0 && 'clash',
   ]
     .filter(Boolean)
@@ -55,7 +54,7 @@ function Block({ item, areas, conflicts, timer, onEdit, onDragStart }) {
   return (
     <div
       className={classNames}
-      style={{ '--c': isBusy ? undefined : itemColor(item, areas) }}
+      style={{ '--c': itemColor(item, areas) }}
       draggable={!isBusy || undefined}
       onDragStart={isBusy ? undefined : (event) => onDragStart(event, item)}
     >
@@ -64,34 +63,18 @@ function Block({ item, areas, conflicts, timer, onEdit, onDragStart }) {
           {isFixedItem(item) && <LockIcon className="title-icon" aria-label="Fixed" role="img" />}
           {whenOf(item)}
         </span>
-        {!isBusy && !isDone && (
-          <button
-            type="button"
-            className="play"
-            onClick={() => (running ? timer.onStop() : timer.onStart(item))}
-            aria-label={running ? `Stop ${item.title}` : `Start ${item.title}`}
-          >
-            {running ? '●' : <PlayIcon />}
-          </button>
-        )}
       </div>
-      {isBusy ? (
-        <span className="blk-name">
-          {item.title}
-          <span className="meta"> · from your calendar</span>
-        </span>
-      ) : (
-        <button type="button" className="blk-name" onClick={() => onEdit(item)} aria-label={`Edit ${item.title}`}>
-          {item.priority && <StarIcon className="title-icon" aria-label="Priority" role="img" />}
-          {item.title}
-          {conflicts.length > 0 && <span className="clash-note"> ⚠ clash</span>}
-        </button>
-      )}
+      <button type="button" className="blk-name" onClick={() => onEdit(item)} aria-label={`Edit ${item.title}`}>
+        {item.priority && <StarIcon className="title-icon" aria-label="Priority" role="img" />}
+        {item.title}
+        {isBusy && <span className="meta"> · from your calendar</span>}
+        {conflicts.length > 0 && <span className="clash-note"> ⚠ clash</span>}
+      </button>
     </div>
   )
 }
 
-function DayColumn({ day, today, summary, items, areas, conflicts, timer, onOpenDay, onEdit, onEditAway, onDragStart, onDropOnDay }) {
+function DayColumn({ day, today, summary, items, areas, conflicts, onOpenDay, onEdit, onEditAway, onDragStart, onDropOnDay }) {
   const [isDragOver, setIsDragOver] = useState(false)
   const over = summary.free < -0.01
 
@@ -131,7 +114,6 @@ function DayColumn({ day, today, summary, items, areas, conflicts, timer, onOpen
           item={item}
           areas={areas}
           conflicts={conflicts[item.id] ?? []}
-          timer={timer}
           onEdit={onEdit}
           onDragStart={onDragStart}
         />
@@ -185,7 +167,6 @@ function WeekView({
   away,
   conflicts,
   toPlace,
-  timer,
   onShiftWeek,
   onThisWeek,
   onOpenDay,
@@ -243,8 +224,7 @@ function WeekView({
                   items={itemsOn(day, tasks, busy)}
                   areas={areas}
                   conflicts={conflicts}
-                  timer={timer}
-                  onOpenDay={onOpenDay}
+                          onOpenDay={onOpenDay}
                   onEdit={onEdit}
                   onEditAway={onEditAway}
                   onDragStart={handleDragStart}

@@ -7,7 +7,8 @@
 
   Filters:
     show    open · no day (open, with no day yet) · done · all
-    area    '' for every Area, 'none' for tasks without one, or an id
+    area    '' for every Area, 'none' for tasks without one, an id, or a
+            list of ids (an Area and its sub-areas)
     query   words in the title, any case
 
   Order: tasks with no day first (soonest deadline first), then by day
@@ -39,6 +40,7 @@ function matchesShow(task, show) {
 function matchesArea(task, area) {
   if (!area) return true
   if (area === 'none') return !task.areaId
+  if (Array.isArray(area)) return area.includes(task.areaId)
   return task.areaId === area
 }
 

@@ -19,9 +19,19 @@ describe('toBusyBlocks', () => {
         durationMin: 120,
         status: 'todo',
         external: true,
+        fixed: true,
+        calendarId: null,
+        eventId: 'lec-1',
+        areaId: null,
         recurring: false,
       },
     ])
+  })
+
+  test('keeps the calendar it came from, and takes the Area linked to it', () => {
+    const block = toBusyBlocks([{ ...lecture, calendarId: 'kth' }], (calendarId) => (calendarId === 'kth' ? 'a_kth' : null))[0]
+    expect(block.calendarId).toBe('kth')
+    expect(block.areaId).toBe('a_kth')
   })
 
   // Phase 14: the Month view leaves repeating events out of its labels.

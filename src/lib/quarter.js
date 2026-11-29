@@ -13,9 +13,9 @@
 */
 
 import { daysBetween } from './dates.js'
-import { liveAreas } from './areas.js'
+import { childrenOf, liveAreas, topAreas } from './areas.js'
 import { shiftMonth } from './month.js'
-import { entryMinutes } from './timer.js'
+import { entryMinutes } from './done.js'
 
 // ---- The range ----
 
@@ -45,7 +45,7 @@ export function nextStatus(status) {
 
 // "6 active Areas this quarter, more than 5" or "4 active Areas this quarter".
 export function quarterHeadline(areas, limit) {
-  const active = liveAreas(areas).filter((area) => area.status === 'active').length
+  const active = topAreas(liveAreas(areas)).filter((area) => area.status === 'active').length
   const noun = active === 1 ? 'Area' : 'Areas'
   if (active > limit) return `${active} active ${noun} this quarter, more than ${limit}`
   return `${active} active ${noun} this quarter`
@@ -53,15 +53,11 @@ export function quarterHeadline(areas, limit) {
 
 // ---- Outcomes ----
 
-// Hours tracked on an Area within the range.
-export function trackedHours(areaId, entries, range) {
+// Hours done in an Area (and its sub-areas) within the range.
+export function trackedHours(areaId, entries, range, areas = []) {
+  const ids = [areaId, ...childrenOf(areas, areaId).map((area) => area.id)]
   const minutes = entries
-    .filter(
-      (entry) =>
-        entry.areaId === areaId &&
-        typeof entry.start === 'string' &&
-        inRange(entry.start.slice(0, 10), range),
-    )
+    .filter((entry) => ids.includes(entry.areaId) && inRange(entry.day, range))
     .reduce((total, entry) => total + entryMinutes(entry), 0)
   return minutes / 60
 }
@@ -70,10 +66,10 @@ export function trackedHours(areaId, entries, range) {
 // months of its budget.
 export function outcomeRows(areas, entries, range) {
   return liveAreas(areas)
-    .filter((area) => area.status === 'active')
+    .filter((area) => !area.parentId && area.status === 'active')
     .map((area) => ({
       area: area,
-      tracked: trackedHours(area.id, entries, range),
+      tracked: trackedHours(area.id, entries, range, areas),
       budget: (area.monthlyBudgetHours ?? 0) * 3,
     }))
 }

@@ -18,10 +18,14 @@ const today = '2026-11-27'
 const seed = buildSeed(today, fixedRandom())
 
 describe('the Horizon dev seed', () => {
-  test("RK's 13 Areas: 6 active, 6 maintain, 1 paused", () => {
-    expect(seed.areas).toHaveLength(13)
-    const count = (status) => seed.areas.filter((area) => area.status === status).length
-    expect([count('active'), count('maintain'), count('paused')]).toEqual([6, 6, 1])
+  test("RK's Areas in two levels: 6 top-level (3 active, 2 maintain, 1 paused) and 11 sub-areas", () => {
+    const tops = seed.areas.filter((area) => !area.parentId)
+    expect(tops).toHaveLength(6)
+    const count = (status) => tops.filter((area) => area.status === status).length
+    expect([count('active'), count('maintain'), count('paused')]).toEqual([3, 2, 1])
+    const subs = seed.areas.filter((area) => area.parentId)
+    expect(subs).toHaveLength(11)
+    expect(subs.every((area) => tops.some((top) => top.id === area.parentId))).toBe(true)
   })
 
   test('weekly fixed rules for studio, lecture, lab and Swedish', () => {
@@ -42,11 +46,12 @@ describe('the Horizon dev seed', () => {
     expect(unplaced.map((task) => task.due).filter(Boolean).sort()).toEqual([addDays(today, 6), addDays(today, 11)])
   })
 
-  test('a winter trip, and about 40 days of tracked time', () => {
+  test('a winter trip, and about 40 days of ticked-off work', () => {
     expect(seed.away).toEqual([{ id: 'w_trip', title: 'Winter trip', startDay: '2026-12-18', endDay: '2027-01-05' }])
-    const days = new Set(seed.entries.map((entry) => entry.start.slice(0, 10)))
+    const done = seed.tasks.filter((task) => task.status === 'done')
+    const days = new Set(done.map((task) => task.day))
     expect(days.size).toBeGreaterThanOrEqual(38)
-    expect(seed.entries.every((entry) => entry.end > entry.start)).toBe(true)
+    expect(done.every((task) => task.durationMin > 0 && task.doneAt)).toBe(true)
   })
 
   test('nothing on a past day is left undone, so no rollover question', () => {

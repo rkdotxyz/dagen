@@ -20,7 +20,7 @@ export function skipKey(templateId, day) {
   return `${templateId}:${day}`
 }
 
-// Is this chore due on this day?
+// Is this rule due on this day?
 //
 // Since the Horizon layout a rule can also have a first day (startDay)
 // and a last one (until), both optional: "KTH lecture, every Tuesday,
@@ -53,7 +53,6 @@ export function missingTasks(templates, day, tasks, skipped) {
       // Every Phase 11 field first, so a chore copy is a complete task.
       ...TASK_DEFAULTS,
       templateId: template.id,
-      categoryId: template.categoryId,
       title: template.title,
       start: makeStart(day, template.time),
       day: day,

@@ -11,16 +11,17 @@ import {
   listCalendars,
   listChangedEvents,
   listDayEvents,
+  moveEvent,
+  patchEvent,
   toEvent,
   updateEvent,
 } from './googleCalendar.js'
 
-const chores = { id: 'chores', name: 'Chores', googleColorId: '2', hex: '#33b679' }
+const look = { calendarId: 'primary', colorId: '2', summary: 'Laundry' }
 
 const laundry = {
   id: 't1',
   title: 'Laundry',
-  categoryId: 'chores',
   start: '2026-10-05T14:00',
   durationMin: 90,
   tentative: false,
@@ -47,7 +48,7 @@ afterEach(() => {
 
 describe('toEvent', () => {
   test('a firm task', () => {
-    expect(toEvent(laundry, chores, 'Europe/Stockholm')).toEqual({
+    expect(toEvent(laundry, look, 'Europe/Stockholm')).toEqual({
       summary: 'Laundry',
       start: { dateTime: '2026-10-05T14:00:00', timeZone: 'Europe/Stockholm' },
       end: { dateTime: '2026-10-05T15:30:00', timeZone: 'Europe/Stockholm' },
@@ -58,15 +59,19 @@ describe('toEvent', () => {
   })
 
   test('a tentative task is marked and shown as free', () => {
-    const event = toEvent({ ...laundry, tentative: true }, chores, 'Europe/Stockholm')
+    const event = toEvent({ ...laundry, tentative: true }, { ...look, summary: '~ Laundry' }, 'Europe/Stockholm')
 
     expect(event.summary).toBe('~ Laundry')
     expect(event.transparency).toBe('transparent')
   })
 
+  test('with no Area colour, the event takes its calendar\'s', () => {
+    expect(toEvent(laundry, { ...look, colorId: null }, 'Europe/Stockholm').colorId).toBeUndefined()
+  })
+
   test('a task running past midnight ends on the next day', () => {
     const late = { ...laundry, start: '2026-10-05T23:30', durationMin: 60 }
-    const event = toEvent(late, chores, 'Europe/Stockholm')
+    const event = toEvent(late, look, 'Europe/Stockholm')
 
     expect(event.end.dateTime).toBe('2026-10-06T00:30:00')
   })
@@ -76,7 +81,7 @@ describe('requests', () => {
   test('createEvent posts the event and returns the new id', async () => {
     const fetched = fakeFetch({ body: { id: 'event-1' } })
 
-    expect(await createEvent('token-123', laundry, chores)).toBe('event-1')
+    expect(await createEvent('token-123', 'primary', laundry, look)).toBe('event-1')
 
     const [url, options] = fetched.mock.calls[0]
     expect(url).toContain('/calendars/primary/events')
@@ -88,10 +93,10 @@ describe('requests', () => {
   test('updateEvent sends the whole event to that id', async () => {
     const fetched = fakeFetch({ body: { id: 'event-1' } })
 
-    await updateEvent('token-123', 'event-1', laundry, chores)
+    await updateEvent('token-123', 'kth@group.calendar.google.com', 'event-1', laundry, look)
 
     const [url, options] = fetched.mock.calls[0]
-    expect(url).toContain('/events/event-1')
+    expect(url).toContain('/calendars/kth%40group.calendar.google.com/events/event-1')
     expect(options.method).toBe('PUT')
   })
 
@@ -99,13 +104,13 @@ describe('requests', () => {
     fakeFetch({ status: 410 })
 
     // No error: 410 means Google deleted it long ago, which is fine.
-    await expect(deleteEvent('token-123', 'event-1')).resolves.toBeNull()
+    await expect(deleteEvent('token-123', 'primary', 'event-1')).resolves.toBeNull()
   })
 
   test('listChangedEvents asks for everything since a moment, deleted ones included', async () => {
     const fetched = fakeFetch({ body: { items: [{ id: 'event-1' }] } })
 
-    const events = await listChangedEvents('token-123', '2026-10-05T10:00:00.000Z')
+    const events = await listChangedEvents('token-123', 'primary', '2026-10-05T10:00:00.000Z')
 
     expect(events).toEqual([{ id: 'event-1' }])
     const [url] = fetched.mock.calls[0]
@@ -130,21 +135,41 @@ describe('requests', () => {
     fakeFetch({
       body: {
         items: [
-          { id: 'primary-id', summary: 'Rama Krushna Behera', primary: true },
-          { id: 'ht26', summary: 'HT26 LP1-2 Semester' },
+          { id: 'primary-id', summary: 'Rama Krushna Behera', primary: true, accessRole: 'owner' },
+          { id: 'ht26', summary: 'HT26 LP1-2 Semester', accessRole: 'reader' },
         ],
       },
     })
 
     expect(await listCalendars('token-123')).toEqual([
-      { id: 'primary-id', name: 'Rama Krushna Behera', primary: true },
-      { id: 'ht26', name: 'HT26 LP1-2 Semester', primary: false },
+      { id: 'primary-id', name: 'Rama Krushna Behera', primary: true, writable: true },
+      { id: 'ht26', name: 'HT26 LP1-2 Semester', primary: false, writable: false },
     ])
   })
 
   test('a real failure is reported, not swallowed', async () => {
     fakeFetch({ status: 403, body: { error: 'insufficient permissions' } })
 
-    await expect(createEvent('token-123', laundry, chores)).rejects.toThrow(/403/)
+    await expect(createEvent('token-123', 'primary', laundry, look)).rejects.toThrow(/403/)
+  })
+
+  test('patchEvent changes only the title and time of an event Dagen did not make', async () => {
+    const fetched = fakeFetch({ body: { id: 'lec-1' } })
+    await patchEvent('token-123', 'kth', 'lec-1', { title: 'Lecture', start: '2026-10-05T10:00', durationMin: 120 })
+    const [url, options] = fetched.mock.calls[0]
+    expect(url).toContain('/calendars/kth/events/lec-1')
+    expect(options.method).toBe('PATCH')
+    const body = JSON.parse(options.body)
+    expect(body.summary).toBe('Lecture')
+    expect(body.end.dateTime).toBe('2026-10-05T12:00:00')
+    expect(Object.keys(body).sort()).toEqual(['end', 'start', 'summary'])
+  })
+
+  test('moveEvent moves an event to another calendar', async () => {
+    const fetched = fakeFetch({ body: { id: 'lec-1' } })
+    await moveEvent('token-123', 'primary', 'lec-1', 'kth')
+    const [url, options] = fetched.mock.calls[0]
+    expect(url).toContain('/calendars/primary/events/lec-1/move?destination=kth')
+    expect(options.method).toBe('POST')
   })
 })

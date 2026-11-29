@@ -12,6 +12,8 @@
   ignored. Creation stays app-only, as the plan says.
 */
 
+import { findArea, prefixOf } from './areas.js'
+import { lookFor, signatureOf } from './calendarSync.js'
 import { withDay } from './placement.js'
 
 const TASK_ID_KEY = 'dagenTaskId'
@@ -38,17 +40,18 @@ function durationBetween(startDateTime, endDateTime) {
 
 // Google's title, back into a title and a tentative flag. Removing the
 // "~" by hand in Google is how you confirm a tentative task.
-export function readSummary(summary = '') {
-  if (summary.startsWith('~ ')) {
-    return { title: summary.slice(2), tentative: true }
-  }
-
-  return { title: summary, tentative: false }
+// The title back from Google's: without the tilde of a tentative time,
+// and without the Area's prefix ("KTH · "), which lives in Google only.
+export function readSummary(summary = '', prefix = '') {
+  const tentative = summary.startsWith('~ ')
+  let title = tentative ? summary.slice(2) : summary
+  if (prefix && title.startsWith(`${prefix} · `)) title = title.slice(prefix.length + 3)
+  return { title: title, tentative: tentative }
 }
 
 // What this event says a task should look like now.
-export function changesFrom(event) {
-  const { title, tentative } = readSummary(event.summary)
+export function changesFrom(event, prefix = '') {
+  const { title, tentative } = readSummary(event.summary, prefix)
 
   return {
     title: title,
@@ -64,7 +67,7 @@ export function changesFrom(event) {
 // Updating the record matters as much as updating the task: without it,
 // the next outgoing round would see a difference and push the change
 // straight back, round and round.
-export function applyIncoming(events, tasks, sent, signatureOf) {
+export function applyIncoming(events, tasks, sent, areas = []) {
   let tasksNow = tasks
   const sentNow = { ...sent }
   let applied = 0
@@ -100,13 +103,16 @@ export function applyIncoming(events, tasks, sent, signatureOf) {
     if (!event.start?.dateTime || !event.end?.dateTime) continue
 
     // withDay keeps the task's day in step with its new start.
-    const updated = withDay({ ...task, ...changesFrom(event) })
-    if (signatureOf(updated) === signatureOf(task)) continue // no real change
+    const prefix = prefixOf(areas, task.areaId ? findArea(areas, task.areaId) : null)
+    const updated = withDay({ ...task, ...changesFrom(event, prefix) })
+    const look = lookFor(updated, areas)
+    if (signatureOf(updated, look) === signatureOf(task, lookFor(task, areas))) continue // no real change
 
     tasksNow = tasksNow.map((item) => (item.id === taskId ? updated : item))
     sentNow[taskId] = {
       eventId: event.id,
-      signature: signatureOf(updated),
+      calendarId: look.calendarId,
+      signature: signatureOf(updated, look),
     }
     applied += 1
   }

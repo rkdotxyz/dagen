@@ -1,97 +1,87 @@
 /*
-  events.test.js — tests for src/lib/events.js, the one Event form.
+  events.test.js — tests for src/lib/events.js, the rules of the one Task
+  form (flexible, fixed and repeating tasks).
 */
 
 import { describe, expect, test } from 'vitest'
 import {
+  blankValues,
   dropFutureCopies,
-  eventKind,
-  eventProblem,
-  eventRecord,
-  valuesFromAway,
+  formKind,
+  formProblem,
+  recordFrom,
+  valuesFromBlock,
   valuesFromRule,
   valuesFromTask,
 } from './events.js'
 
-const base = {
-  title: 'KTH lecture',
-  areaId: 'a_kth',
-  date: '2026-12-01', // a Tuesday
-  time: '10:00',
-  hours: '2',
-  repeats: 'none',
-  until: '',
-  allDay: false,
-  endDate: '',
-}
-const kth = { id: 'a_kth', categoryId: 'classes' }
+const base = { ...blankValues('2026-12-01'), title: 'KTH lecture', areaId: 'a_kth', time: '10:00', hours: '2' } // a Tuesday
 
 describe('checking the form', () => {
-  test('a title, a date, a time and a length', () => {
-    expect(eventProblem(base)).toBeNull()
-    expect(eventProblem({ ...base, title: ' ' })).toBe('Add a title first.')
-    expect(eventProblem({ ...base, date: '' })).toBe('Pick a date.')
-    expect(eventProblem({ ...base, time: '' })).toBe('Add a start time.')
-    expect(eventProblem({ ...base, hours: '0' })).toBe('Duration must be more than 0.')
-    expect(eventProblem({ ...base, repeats: 'weekly', until: '2026-11-01' })).toBe('Until is before the first day.')
+  test('a flexible task needs only a title and a length', () => {
+    expect(formProblem({ ...blankValues(), title: 'Read' })).toBeNull()
+    expect(formProblem({ ...base, title: ' ' })).toBe('Add a title first.')
+    expect(formProblem({ ...base, hours: '0' })).toBe('Duration must be more than 0.')
   })
 
-  test('time away needs no time, but its last day must not come first', () => {
-    const away = { ...base, allDay: true, time: '', endDate: '2027-01-05' }
-    expect(eventProblem(away)).toBeNull()
-    expect(eventProblem({ ...away, endDate: '2026-11-30' })).toBe('The last day is before the first.')
+  test('a fixed task needs a day and a time', () => {
+    expect(formProblem({ ...base, fixed: true })).toBeNull()
+    expect(formProblem({ ...base, fixed: true, day: '' })).toBe('A fixed task needs a day.')
+    expect(formProblem({ ...base, fixed: true, time: '' })).toBe('A fixed task needs a time.')
+  })
+
+  test('a repeating task needs a first day, a time and a sensible Until', () => {
+    const weekly = { ...base, repeats: 'weekly' }
+    expect(formProblem(weekly)).toBeNull()
+    expect(formProblem({ ...weekly, day: '' })).toBe('Pick the first day it happens.')
+    expect(formProblem({ ...weekly, time: '' })).toBe('Add a start time.')
+    expect(formProblem({ ...weekly, until: '2026-11-01' })).toBe('Until is before the first day.')
   })
 })
 
-describe('turning the form into a record', () => {
-  test('a one-off becomes a fixed task in the Area\'s category', () => {
-    expect(eventKind(base)).toBe('oneoff')
-    expect(eventRecord(base, kth)).toEqual({
-      kind: 'oneoff',
-      record: {
-        title: 'KTH lecture',
-        categoryId: 'classes',
-        areaId: 'a_kth',
-        start: '2026-12-01T10:00',
-        day: '2026-12-01',
-        durationMin: 120,
-        fixed: true,
-        tentative: false,
-      },
-    })
+describe('what gets saved', () => {
+  test('a flexible task with no day waits in To place', () => {
+    const { kind, record } = recordFrom({ ...blankValues(), title: 'Read', hours: '1.5' })
+    expect(kind).toBe('task')
+    expect(record).toMatchObject({ title: 'Read', day: null, start: null, durationMin: 90, fixed: false, areaId: null })
   })
 
-  test('weekly becomes a fixed rule on that weekday, from that day, until Until', () => {
-    const { kind, record } = eventRecord({ ...base, repeats: 'weekly', until: '2026-12-17' }, kth)
-    expect(kind).toBe('weekly')
-    expect(record).toMatchObject({ repeat: 'weekly', weekday: 1, time: '10:00', durationMin: 120, fixed: true, startDay: '2026-12-01', until: '2026-12-17' })
+  test('a fixed task gets its start; tentative only for a time that may move', () => {
+    const fixed = recordFrom({ ...base, fixed: true, tentative: true }).record
+    expect(fixed).toMatchObject({ start: '2026-12-01T10:00', day: '2026-12-01', fixed: true, tentative: false, areaId: 'a_kth' })
+    expect(recordFrom({ ...base, tentative: true }).record.tentative).toBe(true)
   })
 
-  test('all day becomes time away; one day if no last day is given', () => {
-    expect(eventRecord({ ...base, allDay: true, endDate: '2027-01-05' }, null).record).toEqual({
+  test('a repeating task is a rule on its weekday, from its first day', () => {
+    expect(formKind({ ...base, repeats: 'weekly' })).toBe('rule')
+    const { kind, record } = recordFrom({ ...base, repeats: 'weekly', fixed: true, until: '2026-12-15' })
+    expect(kind).toBe('rule')
+    expect(record).toEqual({
       title: 'KTH lecture',
+      areaId: 'a_kth',
+      repeat: 'weekly',
+      weekday: 1,
+      time: '10:00',
+      durationMin: 120,
+      fixed: true,
       startDay: '2026-12-01',
-      endDay: '2027-01-05',
-      areaId: null,
+      until: '2026-12-15',
     })
-    expect(eventRecord({ ...base, allDay: true }, null).record.endDay).toBe('2026-12-01')
-  })
-
-  test('no Area: the fallback category', () => {
-    expect(eventRecord({ ...base, areaId: '' }, null).record.categoryId).toBe('appointments')
+    expect(recordFrom({ ...base, repeats: 'daily' }).record.repeat).toBe('daily')
   })
 })
 
 describe('editing', () => {
-  test('a fixed task, a rule and time away fill the form back', () => {
-    expect(valuesFromTask({ title: 'Crit', areaId: null, start: '2026-12-16T13:00', day: '2026-12-16', durationMin: 90 })).toMatchObject({
-      date: '2026-12-16', time: '13:00', hours: '1.5', repeats: 'none', allDay: false,
+  test('a task, a rule and a calendar block fill the form back', () => {
+    expect(valuesFromTask({ title: 'Crit', areaId: null, start: '2026-12-16T13:00', day: '2026-12-16', durationMin: 90, fixed: true, status: 'todo' })).toMatchObject({
+      day: '2026-12-16', time: '13:00', hours: '1.5', fixed: true, repeats: 'none', done: false,
     })
-    expect(valuesFromRule({ title: 'Lab', time: '10:00', durationMin: 180, startDay: null, until: null }, '2026-11-26')).toMatchObject({
-      date: '2026-11-26', repeats: 'weekly', hours: '3', until: '',
+    expect(valuesFromRule({ title: 'Lab', time: '10:00', durationMin: 180, startDay: null, until: null, fixed: true, repeat: 'weekly' }, '2026-11-26')).toMatchObject({
+      day: '2026-11-26', repeats: 'weekly', hours: '3', until: '', fixed: true,
     })
-    expect(valuesFromAway({ title: 'Trip', startDay: '2026-12-18', endDay: '2027-01-05' })).toMatchObject({
-      allDay: true, date: '2026-12-18', endDate: '2027-01-05',
+    expect(valuesFromRule({ title: 'Cook', time: '18:00', durationMin: 60, repeat: 'daily' }, '2026-11-26').repeats).toBe('daily')
+    expect(valuesFromBlock({ title: 'Lecture', start: '2026-12-02T08:00', durationMin: 120, areaId: 'a_kth' })).toMatchObject({
+      title: 'Lecture', day: '2026-12-02', time: '08:00', hours: '2', fixed: true, areaId: 'a_kth',
     })
   })
 

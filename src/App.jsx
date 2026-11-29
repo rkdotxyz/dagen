@@ -35,9 +35,11 @@
   folded into the bottom of the Month screen after v3.0),
   and away blocks can be added in the Areas panel.
 
-  Since Phase 13 it runs the one timer (timer.js): starting a task stops
-  whatever ran before, every stop saves one time entry, and both the
-  timer and the entries are saved, here and in the cloud.
+  After v3.0, the Areas rework: Areas come in two levels and each picks
+  its colour, Google calendar and title prefix; tasks and events are one
+  thing (with a Fixed switch, and Repeats); events from the calendars you
+  enable show here and can be edited; and time tracking is gone (Insights
+  counts the tasks you tick off, lib/done.js).
 */
 
 import { useEffect, useRef, useState } from 'react'
@@ -46,37 +48,27 @@ import DayView from './components/DayView.jsx'
 import Editor from './components/Editor.jsx'
 import InsightsView from './components/InsightsView.jsx'
 import MonthView from './components/MonthView.jsx'
-import NowBar from './components/NowBar.jsx'
 import Rail from './components/Rail.jsx'
 import RolloverPrompt from './components/RolloverPrompt.jsx'
 import SettingsView from './components/SettingsView.jsx'
 import Toast from './components/Toast.jsx'
+import TopBar from './components/TopBar.jsx'
 import WeekView from './components/WeekView.jsx'
 import Welcome from './components/Welcome.jsx'
-import { DEFAULT_CATEGORY_ID, DEFAULT_TAB, TABS, getCategory } from './config.js'
+import { DEFAULT_TAB, TABS } from './config.js'
 import { showCounts } from './lib/allTasks.js'
-import { activeCount, createArea, isInUse, removeArea, updateArea } from './lib/areas.js'
+import { activeCount, calendarOf, childrenOf, createArea, findArea, isInUse, liveAreas, removeArea, updateArea } from './lib/areas.js'
 import { toBusyBlocks } from './lib/busy.js'
 import { createBusyCache, uniqueEvents } from './lib/busyCache.js'
 import { describePlanner, exportPlanner } from './lib/backup.js'
 import { daySummary } from './lib/capacity.js'
 import { monthWeekStarts, shiftMonth } from './lib/month.js'
 import { halved, itemsOn, placeOn, toPlaceList } from './lib/planning.js'
-import { dropFutureCopies, eventRecord } from './lib/events.js'
+import { dropFutureCopies, recordFrom } from './lib/events.js'
+import { doneEntries } from './lib/done.js'
 import { rollOver, rolloverCandidates } from './lib/rollover.js'
 import { putBack } from './lib/undo.js'
-import {
-  canLogAsPlanned,
-  elapsedSeconds,
-  entriesOn,
-  entryMinutes,
-  lastEntry,
-  logAsPlanned,
-  startTimer,
-  stopTimer,
-  timerFor,
-} from './lib/timer.js'
-import { applyPlan, isEmptyPlan, planSync, signatureOf } from './lib/calendarSync.js'
+import { applyPlan, isEmptyPlan, planSync, writtenCalendars } from './lib/calendarSync.js'
 import { fromPlanner, loadPlanner, savePlanner } from './lib/cloud.js'
 import { conflictsById } from './lib/conflicts.js'
 import {
@@ -85,6 +77,8 @@ import {
   listCalendars,
   listChangedEvents,
   listRangeEvents,
+  moveEvent,
+  patchEvent,
   updateEvent,
 } from './lib/googleCalendar.js'
 import { applyIncoming } from './lib/incoming.js'
@@ -94,6 +88,7 @@ import {
   addDays,
   formatShortDay,
   isoWeek,
+  makeStart,
   monthDays,
   startOfWeek,
   toStart,
@@ -105,14 +100,10 @@ import { dayOf, timeOf, withDay } from './lib/placement.js'
 import {
   loadAreas,
   loadAway,
-  loadEntries,
   loadSettings,
-  loadTimer,
   saveAreas,
   saveAway,
-  saveEntries,
   saveSettings,
-  saveTimer,
   loadRolloverAsked,
   loadTab,
   saveRolloverAsked,
@@ -241,19 +232,14 @@ function App() {
   const [sent, setSent] = useState(() => loadSent())
   const [sending, setSending] = useState(false)
   const [failures, setFailures] = useState(0)
-  // What else is booked on the day you're looking at, and which
-  // calendars that comes from.
-  const [busy, setBusy] = useState([])
+  // What's in the calendars you enabled, as Google sent it (each event
+  // tagged with its calendar), and which calendars those are.
+  const [busyEvents, setBusyEvents] = useState([])
   const [calendars, setCalendars] = useState([])
   const [busyCalendars, setBusyCalendars] = useState(() => loadBusyCalendars())
-  // Phase 11: the things you're involved in, and the planner's settings.
-  // Entries, the timer and away blocks have no screens yet (Phases 13
-  // and 15), but they're loaded and saved already, so nothing written by
-  // a newer version on another device is ever thrown away here.
+  // The things you're involved in, the planner's settings, and time away.
   const [areas, setAreas] = useState(() => loadAreas())
   const [settings, setSettings] = useState(() => loadSettings())
-  const [entries, setEntries] = useState(() => loadEntries())
-  const [activeTimer, setActiveTimer] = useState(() => loadTimer())
   const [away, setAway] = useState(() => loadAway())
   // Busy events, kept per calendar and week for as long as the app is
   // open. useRef keeps the same cache across redraws without causing any.
@@ -292,14 +278,6 @@ function App() {
   useEffect(() => {
     saveSettings(settings)
   }, [settings])
-
-  useEffect(() => {
-    saveEntries(entries)
-  }, [entries])
-
-  useEffect(() => {
-    saveTimer(activeTimer)
-  }, [activeTimer])
 
   useEffect(() => {
     saveAway(away)
@@ -371,11 +349,11 @@ function App() {
   // A mirror of the two lists that incoming changes need. Reading them
   // through a ref means the sync below doesn't have to restart every time
   // a task changes, and never works from a stale copy either.
-  const latest = useRef({ tasks: tasks, sent: sent })
+  const latest = useRef({ tasks: tasks, sent: sent, areas: areas })
 
   useEffect(() => {
-    latest.current = { tasks: tasks, sent: sent }
-  }, [tasks, sent])
+    latest.current = { tasks: tasks, sent: sent, areas: areas }
+  }, [tasks, sent, areas])
 
   // Ask Supabase who's signed in, then listen for changes: signing in,
   // signing out, or a session restored when you reopen the app.
@@ -410,8 +388,6 @@ function App() {
           skipped: skipped,
           collapsed: collapsed,
           areas: areas,
-          entries: entries,
-          activeTimer: activeTimer,
           away: away,
           settings: settings,
         })
@@ -423,8 +399,6 @@ function App() {
       setSkipped(planner.skipped)
       setCollapsed(planner.collapsed)
       setAreas(planner.areas)
-      setEntries(planner.entries)
-      setActiveTimer(planner.activeTimer)
       setAway(planner.away)
       setSettings(planner.settings)
     })
@@ -451,15 +425,13 @@ function App() {
         skipped: skipped,
         collapsed: collapsed,
         areas: areas,
-        entries: entries,
-        activeTimer: activeTimer,
         away: away,
         settings: settings,
       }).then(() => setSyncing(false))
     }, 800)
 
     return () => clearTimeout(timer)
-  }, [session, tasks, templates, skipped, collapsed, areas, entries, activeTimer, away, settings])
+  }, [session, tasks, templates, skipped, collapsed, areas, away, settings])
 
   // The permission to touch your calendar, handed over by Google when you
   // connect. It lives on the session, and lasts about an hour.
@@ -471,7 +443,9 @@ function App() {
     if (!calendarToken) return
 
     const timer = setTimeout(async () => {
-      const plan = planSync(sent, tasks)
+      // Each task goes to its Area's calendar, in its colour, with its
+      // prefix (calendarSync.js lookFor).
+      const plan = planSync(sent, tasks, areas)
       if (isEmptyPlan(plan)) return
 
       setSending(true)
@@ -479,17 +453,16 @@ function App() {
       // The three functions, with the token already filled in, so
       // calendarSync.js never has to know about tokens.
       const api = {
-        createEvent: (task, category) => createEvent(calendarToken, task, category),
-        updateEvent: (eventId, task, category) =>
-          updateEvent(calendarToken, eventId, task, category),
-        deleteEvent: (eventId) => deleteEvent(calendarToken, eventId),
+        createEvent: (calendarId, task, look) => createEvent(calendarToken, calendarId, task, look),
+        updateEvent: (calendarId, eventId, task, look) => updateEvent(calendarToken, calendarId, eventId, task, look),
+        deleteEvent: (calendarId, eventId) => deleteEvent(calendarToken, calendarId, eventId),
       }
 
       // finally: whatever goes wrong, "Sending…" always clears. An
       // unexpected error counts as one failure, so the rail offers
       // Reconnect instead of spinning forever.
       try {
-        const result = await applyPlan(api, plan, sent, getCategory)
+        const result = await applyPlan(api, plan, sent)
         setSent(result.sent)
         setFailures(result.failures)
       } catch (error) {
@@ -501,12 +474,16 @@ function App() {
     }, 1200)
 
     return () => clearTimeout(timer)
-  }, [calendarToken, tasks, sent])
+  }, [calendarToken, tasks, sent, areas])
 
   // ---- changes made in Google Calendar, coming back ----
   //
   // Runs when the calendar is connected and whenever you come back to the
   // app, which is exactly when something may have changed over there.
+  // Every calendar Dagen writes to is read: the main one, and any an Area
+  // sends to.
+  const watched = writtenCalendars(areas).join('\n')
+
   useEffect(() => {
     if (!calendarToken) return
 
@@ -521,15 +498,12 @@ function App() {
       const askedAt = new Date().toISOString()
 
       try {
-        const events = await listChangedEvents(calendarToken, since)
+        const lists = await Promise.all(
+          watched.split('\n').map((calendarId) => listChangedEvents(calendarToken, calendarId, since)),
+        )
         if (!active) return
 
-        const result = applyIncoming(
-          events,
-          latest.current.tasks,
-          latest.current.sent,
-          signatureOf,
-        )
+        const result = applyIncoming(lists.flat(), latest.current.tasks, latest.current.sent, latest.current.areas)
 
         if (result.applied > 0) {
           setTasks(result.tasks)
@@ -551,7 +525,7 @@ function App() {
       active = false
       window.removeEventListener('focus', pull)
     }
-  }, [calendarToken])
+  }, [calendarToken, watched])
 
   // The list of calendars you could mark as busy.
   useEffect(() => {
@@ -580,14 +554,18 @@ function App() {
 
   useEffect(() => {
     if (!calendarToken || busyCalendars.length === 0) {
-      setBusy([])
+      setBusyEvents([])
       return
     }
 
     // A new token (a new sign-in) starts a fresh cache.
     if (!busyCache.current || busyCache.current.token !== calendarToken) {
+      // Each event is tagged with its calendar, so it can be coloured by
+      // the Area linked to that calendar, and edited.
       busyCache.current = createBusyCache((calendarId, from, until) =>
-        listRangeEvents(calendarToken, calendarId, from, until),
+        listRangeEvents(calendarToken, calendarId, from, until).then((events) =>
+          events.map((event) => ({ ...event, calendarId: calendarId })),
+        ),
       )
       busyCache.current.token = calendarToken
     }
@@ -603,7 +581,7 @@ function App() {
         busyCalendars.map((calendarId) => busyCache.current.week(calendarId, week)),
       ),
     ).then((lists) => {
-      if (active) setBusy(toBusyBlocks(uniqueEvents(lists)))
+      if (active) setBusyEvents(uniqueEvents(lists))
     })
 
     return () => {
@@ -613,23 +591,54 @@ function App() {
 
   // ---- Tasks ----
 
-  // Saves the task form: a new task gets every field (TASK_DEFAULTS), an
-  // edit changes only what the form sends. withDay keeps day and start in
-  // step. Ticking "Done" in the form notes the moment, as the tick does.
-  function saveTask(details, id) {
-    if (id) {
-      const before = tasks.find((task) => task.id === id)
-      const doneChanged = details.status && details.status !== before.status
-      updateTask(id, {
-        ...details,
-        ...(doneChanged ? { doneAt: details.status === 'done' ? toStart() : null } : {}),
-      })
+  // Saves the one Task form (lib/events.js turns its values into a task
+  // or a repeating rule). An edit that changes the KIND (a task made to
+  // repeat, a series made one-off) takes the old record out and puts a new
+  // one of the right kind in. Ticking "Done" in the form notes the moment,
+  // as the tick does.
+  function saveItem(values, target) {
+    if (target?.type === 'calendar') return saveCalendarEvent(values, target.block)
+
+    const { kind, record } = recordFrom(values)
+    let nextTasks = tasks
+    let nextTemplates = templates
+
+    if (target?.type === 'task' && kind === 'task') {
+      const before = tasks.find((task) => task.id === target.id)
+      const doneChanged = record.status !== before.status
+      nextTasks = tasks.map((task) =>
+        task.id === target.id
+          ? withDay({ ...task, ...record, ...(doneChanged ? { doneAt: record.status === 'done' ? toStart() : null } : {}) })
+          : task,
+      )
     } else {
-      setTasks([
-        ...tasks,
-        withDay({ ...TASK_DEFAULTS, id: makeId(), status: 'todo', ...details }),
-      ])
+      // A task that now repeats: the task goes, a rule takes its place.
+      if (target?.type === 'task') nextTasks = nextTasks.filter((task) => task.id !== target.id)
+
+      // A series: its undone copies from today on go, and are made again
+      // from the changed rule as days are opened (or not at all, if it no
+      // longer repeats).
+      if (target?.type === 'rule') {
+        nextTasks = dropFutureCopies(nextTasks, target.id, today)
+        nextTemplates =
+          kind === 'rule'
+            ? nextTemplates.map((rule) => (rule.id === target.id ? { ...rule, ...record } : rule))
+            : nextTemplates.filter((rule) => rule.id !== target.id)
+      }
+
+      if (kind === 'task') {
+        nextTasks = [
+          ...nextTasks,
+          withDay({ ...TASK_DEFAULTS, id: makeId(), ...record, doneAt: record.status === 'done' ? toStart() : null }),
+        ]
+      }
+      if (kind === 'rule' && target?.type !== 'rule') nextTemplates = [...nextTemplates, { id: makeId(), ...record }]
     }
+
+    setTemplates(nextTemplates)
+    // Fill in the days on screen, so a new repeating task shows at once.
+    const onScreen = tab === 'day' ? [selectedDay] : weekDays(tab === 'week' ? weekDay : selectedDay)
+    setTasks(fillDays(nextTasks, onScreen, nextTemplates, skipped))
     setForm(null)
   }
 
@@ -690,66 +699,54 @@ function App() {
     setTasks((current) => fillChores(current, day, templates, skipped))
   }
 
-  // ---- Events (one form for fixed events, weekly ones and time away) ----
-
-  // Saves the Event form (lib/events.js turns its values into a record).
-  // If an edit changes the KIND (a one-off made weekly, say), the old
-  // record goes and a new one of the right kind takes its place.
-  function saveEvent(values, target) {
-    const area = areas.find((item) => item.id === values.areaId) ?? null
-    const { kind, record } = eventRecord(values, area)
-    const sameKind =
-      (target?.type === 'task' && kind === 'oneoff') ||
-      (target?.type === 'rule' && kind === 'weekly') ||
-      (target?.type === 'away' && kind === 'away')
-
-    let nextTasks = tasks
-    let nextTemplates = templates
-    let nextAway = away
-
-    // Take the old record out when the kind changed.
-    if (target && !sameKind) {
-      if (target.type === 'task') nextTasks = nextTasks.filter((task) => task.id !== target.id)
-      if (target.type === 'rule') {
-        nextTemplates = nextTemplates.filter((rule) => rule.id !== target.id)
-        nextTasks = dropFutureCopies(nextTasks, target.id, today)
-      }
-      if (target.type === 'away') nextAway = nextAway.filter((block) => block.id !== target.id)
-    }
-
-    if (kind === 'oneoff') {
-      nextTasks =
-        target && sameKind
-          ? nextTasks.map((task) => (task.id === target.id ? withDay({ ...task, ...record }) : task))
-          : [...nextTasks, withDay({ ...TASK_DEFAULTS, id: makeId(), status: 'todo', ...record })]
-    }
-
-    if (kind === 'weekly') {
-      if (target && sameKind) {
-        nextTemplates = nextTemplates.map((rule) => (rule.id === target.id ? { ...rule, ...record } : rule))
-        // Copies from today on are made again to match the changed rule.
-        nextTasks = dropFutureCopies(nextTasks, target.id, today)
-      } else {
-        nextTemplates = [...nextTemplates, { id: makeId(), ...record }]
-      }
-    }
-
-    if (kind === 'away') {
-      nextAway =
-        target && sameKind
-          ? nextAway.map((block) => (block.id === target.id ? { ...block, ...record } : block))
-          : [...nextAway, { id: `w_${makeId()}`, ...record }]
-    }
-
-    setTemplates(nextTemplates)
-    setAway(nextAway)
-    // Fill in the days on screen, so a new weekly event shows at once.
-    const onScreen = tab === 'day' ? [selectedDay] : weekDays(tab === 'week' ? weekDay : selectedDay)
-    setTasks(fillDays(nextTasks, onScreen, nextTemplates, skipped))
-    setForm(null)
+  // ---- Events from your Google calendars ----
+  //
+  // Edited in the same form as a task. The title and time go back to
+  // Google as they are; a new Area whose calendar is different moves the
+  // event there. Then the calendars are read again.
+  function refreshCalendars() {
+    busyCache.current?.clear()
+    setBusyRefresh((count) => count + 1)
   }
 
-  // "Delete series": the rule goes, with its undone copies from today on.
+  async function saveCalendarEvent(values, block) {
+    setForm(null)
+    if (!calendarToken) return setToast({ message: 'Sign in with Google again to change your calendar.' })
+    const areaId = values.areaId || null
+    try {
+      await patchEvent(calendarToken, block.calendarId, block.eventId, {
+        title: values.title.trim(),
+        start: makeStart(values.day, values.time),
+        durationMin: Math.round(Number(values.hours) * 60),
+      })
+      const area = findArea(areas, areaId)
+      const destination = area ? calendarOf(areas, area) : null
+      if (area && areaId !== block.areaId && destination !== block.calendarId) {
+        await moveEvent(calendarToken, block.calendarId, block.eventId, destination)
+      }
+      setToast({ message: `Saved ${values.title.trim()} in Google Calendar.` })
+    } catch (error) {
+      console.error('Could not change a calendar event:', error.message)
+      setToast({ message: 'Couldn’t change it in Google Calendar. Try Reconnect.' })
+    }
+    refreshCalendars()
+  }
+
+  async function deleteCalendarEvent(block) {
+    setForm(null)
+    if (!calendarToken) return setToast({ message: 'Sign in with Google again to change your calendar.' })
+    try {
+      await deleteEvent(calendarToken, block.calendarId, block.eventId)
+      setToast({ message: `Deleted ${block.title}. It stays in Google Calendar's bin for 30 days.` })
+    } catch (error) {
+      console.error('Could not delete a calendar event:', error.message)
+      setToast({ message: 'Couldn’t delete it in Google Calendar. Try Reconnect.' })
+    }
+    refreshCalendars()
+  }
+
+  // "Delete series" (or stopping it in settings): the rule goes, with its
+  // undone copies from today on.
   function deleteRule(id) {
     const index = templates.findIndex((rule) => rule.id === id)
     if (index === -1) return
@@ -762,6 +759,13 @@ function App() {
       setTemplates((current) => putBack(current, rule, index))
       setTasks(beforeTasks)
     })
+  }
+
+  // ---- Time away ----
+
+  function saveAwayBlock(details, id) {
+    setAway(id ? away.map((block) => (block.id === id ? { ...block, ...details } : block)) : [...away, { id: `w_${makeId()}`, ...details }])
+    setForm(null)
   }
 
   function deleteAway(id) {
@@ -830,91 +834,17 @@ function App() {
     setForm(next)
   }
 
-  // Which form a click on a block opens. A fixed one-off opens the Event
-  // form; a copy of a weekly event opens its series; anything else is a
-  // task. Busy events from your calendars can't be edited here.
+  // Which form a click on a block opens. An event from a Google calendar
+  // opens as one; a copy of a FIXED repeating task opens its series (a
+  // lecture moves for good, not for one week); anything else, a copy of a
+  // flexible series included, opens just that task.
   function editItem(item, day) {
-    if (item.external) return
-    if (item.templateId) {
-      const rule = templates.find((template) => template.id === item.templateId)
-      if (rule?.fixed) {
-        return openForm({ kind: 'event', target: { type: 'rule', id: rule.id, day: dayOf(item) ?? day, taskId: item.id } })
-      }
+    if (item.external) return openForm({ kind: 'task', target: { type: 'calendar', block: item } })
+    const rule = item.templateId ? templates.find((template) => template.id === item.templateId) : null
+    if (rule?.fixed) {
+      return openForm({ kind: 'task', target: { type: 'rule', id: rule.id, day: dayOf(item) ?? day, taskId: item.id } })
     }
-    if (item.fixed) return openForm({ kind: 'event', target: { type: 'task', id: item.id } })
     openForm({ kind: 'task', target: { type: 'task', id: item.id } })
-  }
-
-  // ---- The timer ----
-
-  // Every timer change goes through here: keep the new timer and entries,
-  // and say so when a too-short run was thrown away.
-  function applyTimer(result) {
-    setActiveTimer(result.state.activeTimer)
-    setEntries(result.state.entries)
-    if (result.discarded) {
-      setToast({ message: 'Under a minute, so it wasn’t saved.' })
-    }
-  }
-
-  function startTask(task) {
-    applyTimer(startTimer({ activeTimer: activeTimer, entries: entries }, timerFor(task)))
-  }
-
-  function stopRunning() {
-    applyTimer(stopTimer({ activeTimer: activeTimer, entries: entries }))
-  }
-
-  // Restarts whatever was tracked most recently.
-  function resumeLast() {
-    const last = lastEntry(entries)
-    if (!last) return
-    applyTimer(startTimer({ activeTimer: activeTimer, entries: entries }, last))
-  }
-
-  function logTaskAsPlanned(task) {
-    setEntries([...entries, logAsPlanned(task)])
-  }
-
-  // Saves the Log time form: a new entry, or changes to one.
-  function saveEntry(details, id) {
-    const area = areas.find((item) => item.id === details.areaId) ?? null
-    const editing = id ? entries.find((entry) => entry.id === id) : null
-
-    const entry = {
-      id: editing?.id ?? `e_${makeId()}`,
-      taskId: editing?.taskId ?? null,
-      areaId: details.areaId,
-      // The category is copied in now, so the entry still counts if its
-      // Area or task goes away later.
-      categoryId: area?.categoryId ?? editing?.categoryId ?? DEFAULT_CATEGORY_ID,
-      label: details.label || area?.name || 'Time',
-      start: details.start,
-      end: details.end,
-      source: editing?.source ?? 'manual',
-    }
-
-    setEntries(editing ? entries.map((item) => (item.id === editing.id ? entry : item)) : [...entries, entry])
-    setForm(null)
-  }
-
-  // Deleting an entry, with a few seconds to change your mind.
-  function deleteEntry(id) {
-    const index = entries.findIndex((item) => item.id === id)
-    if (index === -1) return
-    const entry = entries[index]
-    setEntries(entries.filter((item) => item.id !== id))
-    setForm(null)
-    offerUndo(`Deleted ${entry.label}.`, () => setEntries((current) => putBack(current, entry, index)))
-  }
-
-  // What every block needs to know about the timer.
-  const timerActions = {
-    runningTaskId: activeTimer?.taskId ?? null,
-    onStart: startTask,
-    onStop: stopRunning,
-    canLogAsPlanned: (task) => canLogAsPlanned(task, entries),
-    onLogAsPlanned: logTaskAsPlanned,
   }
 
   // ---- Areas ----
@@ -930,31 +860,24 @@ function App() {
 
   // Archives an Area that's in use, deletes one that isn't (areas.js).
   function deleteArea(id) {
-    const index = areas.findIndex((area) => area.id === id)
-    if (index === -1) return
-    const area = areas[index]
-    const next = removeArea(areas, id, tasks, entries)
+    const area = findArea(areas, id)
+    if (!area) return
+    const before = areas
+    const next = removeArea(areas, id, tasks, templates)
     const archived = next.length === areas.length
 
     setAreas(next)
     setForm(null)
-    offerUndo(archived ? `Archived ${area.name}.` : `Deleted ${area.name}.`, () =>
-      // Put back exactly as it was: un-archived, or returned to the list.
-      setAreas((current) =>
-        current.some((item) => item.id === id)
-          ? current.map((item) => (item.id === id ? area : item))
-          : putBack(current, area, index),
-      ),
-    )
+    // Undo puts back the whole list as it was (sub-areas went too).
+    offerUndo(archived ? `Archived ${area.name}.` : `Deleted ${area.name}.`, () => setAreas(before))
   }
 
-  // Old plain chores (Areas and settings): stop one.
-  function deleteChoreRule(id) {
-    const index = templates.findIndex((template) => template.id === id)
-    if (index === -1) return
-    const rule = templates[index]
-    setTemplates(templates.filter((item) => item.id !== id))
-    offerUndo(`Deleted the ${rule.title} rule.`, () => setTemplates((current) => putBack(current, rule, index)))
+  // Where you dragged a box on the Areas canvas.
+  function moveNode(nodeId, position) {
+    setSettings((current) => ({
+      ...current,
+      canvas: { ...current.canvas, [nodeId]: { x: Math.round(position.x), y: Math.round(position.y) } },
+    }))
   }
 
   // ---- Data ----
@@ -967,8 +890,6 @@ function App() {
       skipped: skipped,
       collapsed: collapsed,
       areas: areas,
-      entries: entries,
-      activeTimer: activeTimer,
       away: away,
       settings: settings,
     }
@@ -980,8 +901,6 @@ function App() {
     setSkipped(planner.skipped)
     setCollapsed(planner.collapsed)
     setAreas(planner.areas)
-    setEntries(planner.entries)
-    setActiveTimer(planner.activeTimer)
     setAway(planner.away)
     setSettings(planner.settings)
   }
@@ -1003,6 +922,15 @@ function App() {
 
   // ---- What the screens show ----
 
+  // Events from the calendars you enabled, in the colour of the Area that
+  // sends to that calendar (a top-level one first). The main calendar
+  // has no Area unless one names it.
+  const areaForCalendar = (calendarId) => {
+    const named = liveAreas(areas).filter((area) => area.calendarId === calendarId)
+    return (named.find((area) => !area.parentId) ?? named[0])?.id ?? null
+  }
+  const busy = toBusyBlocks(busyEvents, areaForCalendar)
+
   // Lectures and meetings are judged by the same overlap rule as tasks:
   // they're simply added to the list handed to it.
   const conflicts = conflictsById([...tasks, ...busy])
@@ -1016,8 +944,7 @@ function App() {
     settings.rolloverEnabled && rolloverAsked !== today ? rolloverCandidates(tasks, today).length : 0
 
   // Nothing at all yet: show the welcome card.
-  const isEmptyPlanner =
-    areas.length === 0 && tasks.length === 0 && templates.length === 0 && entries.length === 0
+  const isEmptyPlanner = areas.length === 0 && tasks.length === 0 && templates.length === 0
 
   // The small notes beside each tab in the rail: where each screen is.
   const shortMonth = (day) => new Date(`${day}T12:00`).toLocaleDateString('en-GB', { month: 'short' })
@@ -1027,14 +954,6 @@ function App() {
     day: formatShortDay(selectedDay).split(' ').slice(0, 2).join(' '),
     tasks: `${showCounts(tasks).open} open`,
   }
-
-  // The day's time entries, and how much was tracked (running timer too).
-  const dayEntries = entriesOn(selectedDay, entries)
-  const trackedToday =
-    dayEntries.reduce((sum, entry) => sum + entryMinutes(entry), 0) / 60 +
-    (activeTimer && toStart(new Date(activeTimer.startedAt)).slice(0, 10) === selectedDay
-      ? elapsedSeconds(activeTimer) / 3600
-      : 0)
 
   // One Google sign-in for both: your account (Supabase) and Google
   // Calendar. Asking for the calendar permission every time means signing
@@ -1066,19 +985,11 @@ function App() {
 
   return (
     <div className="shell">
-      <Rail tab={tab} notes={notes} account={account} onChange={changeTab} />
+      <Rail tab={tab} notes={notes} areas={areas} account={account} onChange={changeTab} />
 
       <main className="main">
-        {/* Sticky: what's running stays in view on every screen. */}
-        <NowBar
-          timer={activeTimer}
-          areas={areas}
-          last={lastEntry(entries)}
-          onStop={stopRunning}
-          onResume={resumeLast}
-          onLogTime={() => openForm({ kind: 'log', day: tab === 'day' ? selectedDay : today })}
-          onAdd={() => openForm({ kind: 'task', day: tab === 'day' ? selectedDay : '' })}
-        />
+        {/* Sticky: + Add stays in view on every screen. */}
+        <TopBar onAdd={() => openForm({ kind: 'task', day: tab === 'day' ? selectedDay : '' })} />
 
         {rolloverCount > 0 && (
           <RolloverPrompt count={rolloverCount} onMove={() => answerRollover(true)} onDismiss={() => answerRollover(false)} />
@@ -1101,7 +1012,7 @@ function App() {
             tasks={[...tasks, ...previewChores(templates, monthDays(monthDay), tasks, skipped)]}
             busy={busy}
             areas={areas}
-            entries={entries}
+            entries={doneEntries(tasks)}
             settings={settings}
             away={away}
             onShiftMonth={(amount) => setMonthDay(shiftMonth(monthDay, amount))}
@@ -1124,12 +1035,11 @@ function App() {
             away={away}
             conflicts={conflicts}
             toPlace={toPlace}
-            timer={timerActions}
             onShiftWeek={(amount) => setWeekDay(addDays(weekDay, amount * 7))}
             onThisWeek={() => setWeekDay(today)}
             onOpenDay={openDay}
             onEdit={(item) => editItem(item)}
-            onEditAway={(block) => openForm({ kind: 'event', target: { type: 'away', id: block.id } })}
+            onEditAway={(block) => openForm({ kind: 'away', target: { type: 'away', id: block.id } })}
             onNewTask={() => openForm({ kind: 'task', day: '' })}
             onPlace={placeTask}
             onHalve={halveTask}
@@ -1149,21 +1059,17 @@ function App() {
             conflicts={conflicts}
             summary={selectedSummary}
             markers={dayMarkers(tasks, conflicts)}
-            entries={dayEntries}
-            trackedHours={trackedToday}
             toPlace={toPlace}
-            timer={timerActions}
             onSelectDay={goToDay}
             onShiftDay={(amount) => goToDay(addDays(selectedDay, amount))}
             onToday={() => goToDay(today)}
             // Moving a week keeps the same weekday: Wednesday to Wednesday.
             onShiftWeek={(amount) => goToDay(addDays(selectedDay, amount * 7))}
             onEdit={(item) => editItem(item, selectedDay)}
-            onEditAway={(block) => openForm({ kind: 'event', target: { type: 'away', id: block.id } })}
+            onEditAway={(block) => openForm({ kind: 'away', target: { type: 'away', id: block.id } })}
             onToggle={toggleTask}
             onNew={(kind, day) => openForm({ kind: kind, day: day })}
             onPullIn={placeTask}
-            onEditEntry={(id) => openForm({ kind: 'log', target: { type: 'entry', id: id } })}
           />
         )}
 
@@ -1184,8 +1090,6 @@ function App() {
             today={today}
             tasks={tasks}
             areas={areas}
-            entries={entries}
-            activeTimer={activeTimer}
             onChangePeriod={setInsightsPeriod}
           />
         )}
@@ -1194,8 +1098,8 @@ function App() {
           <SettingsView
             areas={areas}
             tasks={tasks}
-            entries={entries}
             templates={templates}
+            away={away}
             settings={settings}
             activeCount={activeCount(areas)}
             account={account}
@@ -1210,9 +1114,16 @@ function App() {
             }}
             onEditArea={(id) => openForm({ kind: 'area', target: { type: 'area', id: id } })}
             onAddArea={() => openForm({ kind: 'area' })}
+            onAddSubArea={(parentId) => openForm({ kind: 'area', parentId: parentId })}
             onRestoreArea={(id) => changeArea(id, { archived: false })}
+            onChangeArea={changeArea}
+            onMoveNode={moveNode}
+            onProblem={(message) => setToast({ message: message })}
             onChangeSettings={setSettings}
-            onDeleteRule={deleteChoreRule}
+            onEditRule={(rule) => openForm({ kind: 'task', target: { type: 'rule', id: rule.id, day: rule.startDay ?? today } })}
+            onDeleteRule={deleteRule}
+            onAddAway={() => openForm({ kind: 'away', day: today })}
+            onEditAway={(id) => openForm({ kind: 'away', target: { type: 'away', id: id } })}
             getExport={() => exportPlanner(currentPlanner())}
             onImport={importPlanner}
             onClear={clearPlanner}
@@ -1230,21 +1141,21 @@ function App() {
             allTasks: [...tasks, ...busy],
             templates: templates,
             away: away,
-            entries: entries,
             areas: areas,
+            calendars: calendars,
             today: today,
           }}
           actions={{
-            saveTask: saveTask,
+            saveItem: saveItem,
             deleteTask: deleteTask,
-            saveEvent: saveEvent,
             deleteRule: deleteRule,
+            deleteCalendarEvent: deleteCalendarEvent,
+            saveAway: saveAwayBlock,
             deleteAway: deleteAway,
-            saveEntry: saveEntry,
-            deleteEntry: deleteEntry,
             saveArea: saveArea,
             deleteArea: deleteArea,
-            areaInUse: (id) => isInUse(id, tasks, entries),
+            // Deleting takes the sub-areas too, so any of them in use counts.
+            areaInUse: (id) => [id, ...childrenOf(areas, id).map((area) => area.id)].some((areaId) => isInUse(areaId, tasks, templates)),
           }}
           onClose={() => setForm(null)}
         />

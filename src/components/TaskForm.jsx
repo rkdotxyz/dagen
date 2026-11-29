@@ -1,16 +1,29 @@
 /*
-  TaskForm.jsx — adding or editing a task, inside the pop-up.
+  TaskForm.jsx — adding or editing anything, inside the pop-up.
 
-  The fields follow the Horizon layout: title, Area, estimate, deadline,
-  the day it's planned for and a time (both optional), then priority and
-  "tentative". Leave the day empty and the task waits in To place; give a
-  day but no time and it's "any time" that day.
+  Since the Areas rework there's one form for everything: a task you can
+  move around, something fixed (a lecture, the dentist), and something
+  that repeats. The fields:
 
-  Picking an Area decides the category (and so the colour in Google
-  Calendar). With no Area, you pick the category yourself.
+    Title, Area, Duration          always
+    Day, Time                      optional for a flexible task: no day
+                                   and it waits in To place; a day with
+                                   no time is "any time" that day
+    Fixed                          it can't move; needs a day and a time
+    Repeats, Until                 every day or every week, from the day
+    Deadline                       for a flexible, one-off task
+    Priority, Tentative, Done
 
-  Fixed events have their own form now (EventForm.jsx). This one is for
-  flexible work.
+  `mode` says what's being edited, which decides the fields shown:
+    'task'      a task (or a new one)
+    'copy'      one day's copy of a flexible repeating task: changes are
+                for that day only
+    'rule'      the series behind a repeating task: changes apply from
+                today on
+    'calendar'  an event from one of your Google calendars: title, Area,
+                day, time and length, and changes go back to Google
+
+  The rules (what's missing, what gets saved) are in lib/events.js.
 */
 
 import { useId, useState } from 'react'
@@ -20,8 +33,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
-import { CATEGORIES } from '../config.js'
-import { findArea } from '../lib/areas.js'
 import { findConflicts } from '../lib/conflicts.js'
 import {
   DURATIONS,
@@ -33,108 +44,77 @@ import {
   shiftStart,
   splitStart,
   todayISO,
+  weekdayName,
 } from '../lib/dates.js'
-import { dayOf, timeOf } from '../lib/placement.js'
+import { blankValues, formProblem } from '../lib/events.js'
 import AreaSelect from './AreaSelect.jsx'
 import FormFooter from './FormFooter.jsx'
 
 // Hours as the text a number box shows: 90 minutes -> "1.5".
 const hoursOf = (minutes) => String(Math.round((minutes / 60) * 100) / 100)
 
-function TaskForm({ task, defaultDay = '', areas, allTasks, onSave, onDelete, deleteLabel, onCancel }) {
-  const isEditing = Boolean(task)
-  const [title, setTitle] = useState(() => task?.title ?? '')
-  const [areaId, setAreaId] = useState(() => task?.areaId ?? '')
-  const [categoryId, setCategoryId] = useState(() => task?.categoryId ?? 'personal')
-  // The estimate is kept as hours text, so "1.5" can be typed freely.
-  const [hours, setHours] = useState(() => hoursOf(task?.durationMin ?? 60))
-  const [due, setDue] = useState(() => task?.due ?? '')
-  // Empty text means "none": no day yet, or any time on the day.
-  const [day, setDay] = useState(() => (task ? (dayOf(task) ?? '') : defaultDay))
-  const [time, setTime] = useState(() => (task ? (timeOf(task) ?? '') : ''))
-  const [priority, setPriority] = useState(() => task?.priority ?? false)
-  const [tentative, setTentative] = useState(() => task?.tentative ?? false)
-  const [done, setDone] = useState(() => task?.status === 'done')
+function TaskForm({ initial, mode = 'task', isEditing = false, defaultDay = '', areas, allTasks, editingId, onSave, deletes = [], onCancel }) {
+  const [values, setValues] = useState(() => initial ?? blankValues(defaultDay))
   const [error, setError] = useState(null)
-  const ids = { priority: useId(), tentative: useId(), done: useId() }
+  const ids = { fixed: useId(), priority: useId(), tentative: useId(), done: useId() }
+  const set = (field) => (value) => {
+    setError(null)
+    setValues((current) => ({ ...current, [field]: value }))
+  }
 
-  const durationMin = Math.round(Number(hours) * 60)
-  const start = day && time ? makeStart(day, time) : null
+  const fromCalendar = mode === 'calendar'
+  const oneOff = mode === 'task' || mode === 'copy'
+  const repeating = values.repeats !== 'none'
+  const durationMin = Math.round(Number(values.hours) * 60)
+  const start = values.day && values.time ? makeStart(values.day, values.time) : null
   const clashes =
-    start && durationMin > 0
-      ? findConflicts({ id: task?.id ?? 'draft', start: start, durationMin: durationMin, status: 'todo' }, allTasks)
+    start && durationMin > 0 && !repeating
+      ? findConflicts({ id: editingId ?? 'draft', start: start, durationMin: durationMin, status: 'todo' }, allTasks)
       : []
 
   function shiftBy(minutes) {
     const moved = splitStart(shiftStart(start, minutes))
-    setDay(moved.day)
-    setTime(moved.time)
+    setValues((current) => ({ ...current, day: moved.day, time: moved.time }))
   }
 
   function handleSubmit(event) {
     event.preventDefault()
-    if (!title.trim()) return setError('Add a title first.')
-    if (!(durationMin > 0)) return setError('Estimate must be more than 0.')
-
-    const area = findArea(areas, areaId)
-    onSave({
-      title: title.trim(),
-      areaId: area ? area.id : null,
-      // The Area decides the category; with no Area, the one picked.
-      categoryId: area ? area.categoryId : categoryId,
-      durationMin: durationMin,
-      due: due || null,
-      day: day || null,
-      start: start,
-      priority: priority,
-      tentative: start ? tentative : false,
-      fixed: false,
-      ...(isEditing ? { status: done ? 'done' : 'todo' } : {}),
-    })
+    const problem = formProblem(values)
+    if (problem) return setError(problem)
+    onSave(values)
   }
 
   let summary = `No day yet · ${formatDuration(durationMin || 0)} · waits in To place`
-  if (start && durationMin > 0) summary = formatRange(start, durationMin)
-  else if (day) summary = `Any time · ${formatDuration(durationMin || 0)}`
+  if (repeating && values.day && values.time) {
+    const when = values.repeats === 'daily' ? 'Every day' : `Every ${weekdayName(values.day)}`
+    summary = `${when} at ${values.time} · ${formatDuration(durationMin || 0)}${values.until ? ` · until ${values.until}` : ''}`
+  } else if (start && durationMin > 0) summary = formatRange(start, durationMin)
+  else if (values.day) summary = `Any time · ${formatDuration(durationMin || 0)}`
 
   return (
     // noValidate: our messages under the fields, not the browser's pop-ups.
-    <form className="modal-form" onSubmit={handleSubmit} onInput={() => setError(null)} noValidate>
+    <form className="modal-form" onSubmit={handleSubmit} noValidate>
       <div className="field-grid">
         <label className="field wide">
           Title
-          <Input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Räckvidd: export map tiles" />
+          <Input value={values.title} onChange={(event) => set('title')(event.target.value)} placeholder="Read chapter 3" />
         </label>
 
-        <AreaSelect areas={areas} value={areaId} onChange={setAreaId} keepId={task?.areaId} />
-
-        {/* With an Area the category follows from it; without, pick one. */}
-        {!findArea(areas, areaId) && (
-          <label className="field">
-            Category
-            <NativeSelect value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
-              {CATEGORIES.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </label>
-        )}
+        <AreaSelect areas={areas} value={values.areaId} onChange={set('areaId')} keepId={initial?.areaId || null} />
 
         <label className="field">
-          Estimate (h)
+          Duration (h)
           <Input
             type="number"
             min="0.25"
             step="0.25"
             inputMode="decimal"
-            value={hours}
-            onChange={(event) => setHours(event.target.value)}
+            value={values.hours}
+            onChange={(event) => set('hours')(event.target.value)}
           />
         </label>
 
-        {/* The quick chips set the same estimate. */}
+        {/* The quick chips set the same duration. */}
         <div className="chips wide" role="group" aria-label="Duration">
           {DURATIONS.map((option) => (
             <Button
@@ -142,7 +122,7 @@ function TaskForm({ task, defaultDay = '', areas, allTasks, onSave, onDelete, de
               size="sm"
               variant={option === durationMin ? 'default' : 'outline'}
               aria-pressed={option === durationMin}
-              onClick={() => setHours(hoursOf(option))}
+              onClick={() => set('hours')(hoursOf(option))}
             >
               {formatDuration(option)}
             </Button>
@@ -150,20 +130,15 @@ function TaskForm({ task, defaultDay = '', areas, allTasks, onSave, onDelete, de
         </div>
 
         <label className="field">
-          Deadline (optional)
-          <Input type="date" value={due} onChange={(event) => setDue(event.target.value)} />
-        </label>
-
-        <label className="field">
-          Planned for (optional)
-          <Input type="date" value={day} onChange={(event) => setDay(event.target.value)} />
+          {repeating ? 'First day' : 'Day'}
+          <Input type="date" value={values.day} onChange={(event) => set('day')(event.target.value)} />
         </label>
 
         {/* Without a day there's nothing for a time to belong to. */}
         <label className="field">
-          Time (optional)
-          <NativeSelect value={day ? time : ''} onChange={(event) => setTime(event.target.value)} disabled={!day}>
-            <option value="">Any time</option>
+          Time
+          <NativeSelect value={values.day ? values.time : ''} onChange={(event) => set('time')(event.target.value)} disabled={!values.day}>
+            <option value="">{values.fixed || repeating ? 'Pick a time' : 'Any time'}</option>
             {QUARTER_TIMES.map((option) => (
               <option key={option} value={option}>
                 {option}
@@ -172,20 +147,49 @@ function TaskForm({ task, defaultDay = '', areas, allTasks, onSave, onDelete, de
           </NativeSelect>
         </label>
 
-        <div className="chips wide" role="group" aria-label="Move">
-          <Button size="sm" variant="outline" onClick={() => shiftBy(15)} disabled={!start}>
-            +15m
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => shiftBy(60)} disabled={!start}>
-            +1h
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => setDay(addDays(day || todayISO(), 1))}>
-            Tomorrow
-          </Button>
-          <Button size="sm" variant={day ? 'outline' : 'default'} aria-pressed={!day} onClick={() => setDay('')}>
-            No day yet
-          </Button>
-        </div>
+        {oneOff && (
+          <div className="chips wide" role="group" aria-label="Move">
+            <Button size="sm" variant="outline" onClick={() => shiftBy(15)} disabled={!start}>
+              +15m
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => shiftBy(60)} disabled={!start}>
+              +1h
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => set('day')(addDays(values.day || todayISO(), 1))}>
+              Tomorrow
+            </Button>
+            {!values.fixed && !repeating && (
+              <Button size="sm" variant={values.day ? 'outline' : 'default'} aria-pressed={!values.day} onClick={() => set('day')('')}>
+                No day yet
+              </Button>
+            )}
+          </div>
+        )}
+
+        {!fromCalendar && mode !== 'copy' && (
+          <label className="field">
+            Repeats
+            <NativeSelect value={values.repeats} onChange={(event) => set('repeats')(event.target.value)}>
+              <option value="none">Never</option>
+              <option value="daily">Every day</option>
+              <option value="weekly">{values.day ? `Every ${weekdayName(values.day)}` : 'Every week'}</option>
+            </NativeSelect>
+          </label>
+        )}
+
+        {repeating && (
+          <label className="field">
+            Until (optional)
+            <Input type="date" value={values.until} onChange={(event) => set('until')(event.target.value)} />
+          </label>
+        )}
+
+        {!fromCalendar && !values.fixed && !repeating && (
+          <label className="field">
+            Deadline (optional)
+            <Input type="date" value={values.due} onChange={(event) => set('due')(event.target.value)} />
+          </label>
+        )}
 
         <p className="form-summary wide">
           {summary}
@@ -194,37 +198,41 @@ function TaskForm({ task, defaultDay = '', areas, allTasks, onSave, onDelete, de
           )}
         </p>
 
-        <div className="toggles wide">
-          <div className="toggle">
-            <Switch id={ids.priority} checked={priority} onCheckedChange={setPriority} />
-            <Label htmlFor={ids.priority}>Priority</Label>
+        {fromCalendar ? (
+          <p className="meta wide">From your Google calendar. Saving changes it there too.</p>
+        ) : (
+          <div className="toggles wide">
+            <div className="toggle">
+              <Switch id={ids.fixed} checked={values.fixed} onCheckedChange={set('fixed')} />
+              <Label htmlFor={ids.fixed}>Fixed: it can&apos;t move</Label>
+            </div>
+            {oneOff && !repeating && (
+              <div className="toggle">
+                <Switch id={ids.priority} checked={values.priority} onCheckedChange={set('priority')} />
+                <Label htmlFor={ids.priority}>Priority</Label>
+              </div>
+            )}
+            {start && !values.fixed && !repeating && (
+              <div className="toggle">
+                <Switch id={ids.tentative} checked={values.tentative} onCheckedChange={set('tentative')} />
+                <Label htmlFor={ids.tentative}>Tentative</Label>
+              </div>
+            )}
+            {isEditing && oneOff && !repeating && (
+              <div className="toggle">
+                <Checkbox id={ids.done} checked={values.done} onCheckedChange={(value) => set('done')(value === true)} />
+                <Label htmlFor={ids.done}>Done</Label>
+              </div>
+            )}
           </div>
-          {start && (
-            <div className="toggle">
-              <Switch id={ids.tentative} checked={tentative} onCheckedChange={setTentative} />
-              <Label htmlFor={ids.tentative}>Tentative</Label>
-            </div>
-          )}
-          {isEditing && (
-            <div className="toggle">
-              <Checkbox id={ids.done} checked={done} onCheckedChange={(value) => setDone(value === true)} />
-              <Label htmlFor={ids.done}>Done</Label>
-            </div>
-          )}
-        </div>
+        )}
 
-        <p className="meta wide">
-          With a deadline, Dagen suggests a day to start from your estimate. Leave
-          &ldquo;Planned for&rdquo; empty to keep it in To place.
-        </p>
+        {mode === 'rule' && (
+          <p className="meta wide">Changes apply to this series from today on. Past days stay as they were.</p>
+        )}
       </div>
 
-      <FormFooter
-        error={error}
-        submitLabel={isEditing ? 'Save' : 'Add'}
-        onCancel={onCancel}
-        deletes={isEditing && onDelete ? [{ label: deleteLabel ?? 'Delete', onClick: onDelete }] : []}
-      />
+      <FormFooter error={error} submitLabel={isEditing ? 'Save' : 'Add'} onCancel={onCancel} deletes={deletes} />
     </form>
   )
 }

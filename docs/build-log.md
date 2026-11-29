@@ -392,3 +392,25 @@
 
 **Learned**
 - (fill in)
+
+
+## After v3.0: Areas and sub-areas, one form, no time tracking
+
+**Date:** 2026-11-29
+
+**What I did**
+- **One form:** Task and Event are one thing. A task has a Fixed switch (needs a day and a time) and Repeats (every day or week, from its day, with Until). One day's copy of a flexible series can be edited on its own; a fixed series (a lecture) opens as the series. Time away moved to Areas and settings, with its own small form. Every series is listed in settings to edit or stop
+- **Time tracking removed:** the timer, the Now bar clock, the time log and Log time are gone. Insights, the Month line and the quarter's outcomes count ticked-off tasks at their estimate (`src/lib/done.js`). Old entries are no longer read or saved
+- **Areas in two levels:** Areas → sub-areas replace the 8 categories and the 4 life areas. Each Area picks a Google colour (the 11), a Google calendar and a title prefix (Google only); sub-areas inherit what they don't set. Status, budget and the quarter goal are top-level only. Old Areas become top-level ones in their category's colour (`migrateArea`)
+- **Google Calendar per Area:** each task goes to its Area's calendar, with its colour and prefix (`lookFor` in calendarSync.js). Moving a task to an Area with another calendar deletes the old event and makes a new one. The prefix is stripped from titles coming back
+- **Calendar events editable:** events from the calendars you enable show in their Area's colour (the Area that sends to that calendar), open in the same form, and save back to Google (PATCH, or move to another calendar); Delete removes them in Google
+- **The Areas canvas:** React Flow (@xyflow/react 12): Areas, sub-areas and calendars as boxes; drag a line to link (Area → calendar, Area → Area), delete a line to unlink, drag boxes to place them (saved in settings). Rules in `src/lib/areaGraph.js`. Loaded only when shown; a list on phones and on request
+- The rail's legend lists your top-level Areas
+
+**What broke and how I fixed it**
+- The canvas couldn't fit a dozen Areas: React Flow stops zooming out at 50%. Allowed 20%, and centred the calendar column
+- Delete didn't remove a selected line: React Flow only listens for Backspace by default. Both keys now
+- The time-away save handler had the same name as the storage function, so the save effect would have called it. Renamed it
+
+**Learned**
+- (fill in)

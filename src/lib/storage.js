@@ -3,11 +3,11 @@
 
   Each thing has its own key, so one can't damage another: the tasks,
   folded sections, recurring chore rules, the days you deleted a chore
-  on, what has been sent to Google Calendar, and since Phase 11 your
-  Areas, time entries, the running timer, away blocks and settings.
+  on, what has been sent to Google Calendar, your Areas, away blocks and
+  settings. (Time entries and the timer went with time tracking.)
 
   The plain lists share one pair of helpers. Things with their own shape
-  (the Google record, settings, the timer) get their own pair.
+  (the Google record, settings) get their own pair.
 
   How old saves are brought up to date lives in migrate.js, shared with
   the cloud, so a task looks the same wherever it was loaded from.
@@ -17,7 +17,6 @@ import {
   migrateArea,
   migrateSettings,
   migrateTask,
-  migrateTimer,
   onlyObjects,
 } from './migrate.js'
 
@@ -29,8 +28,6 @@ const SENT_KEY = 'dagen.calendar.v1'
 const SYNCED_AT_KEY = 'dagen.syncedAt.v1'
 const CALENDAR_IDS_KEY = 'dagen.busyCalendars.v1'
 const AREAS_KEY = 'dagen.areas.v1'
-const ENTRIES_KEY = 'dagen.entries.v1'
-const TIMER_KEY = 'dagen.timer.v1'
 const AWAY_KEY = 'dagen.away.v1'
 const SETTINGS_KEY = 'dagen.settings.v1'
 
@@ -173,16 +170,6 @@ export function saveAreas(areas) {
   saveList(AREAS_KEY, areas)
 }
 
-// Tracked time. Nothing makes these until Phase 13, but they're loaded
-// and saved from now on so a save from a newer version is never lost.
-export function loadEntries() {
-  return onlyObjects(loadList(ENTRIES_KEY))
-}
-
-export function saveEntries(entries) {
-  saveList(ENTRIES_KEY, entries)
-}
-
 // Days you're away, when you have no capacity at all (Phase 15).
 export function loadAway() {
   return onlyObjects(loadList(AWAY_KEY))
@@ -208,15 +195,6 @@ function saveValue(key, value) {
   } catch {
     // As with the lists: forgetting is better than crashing.
   }
-}
-
-// The one running timer, or null. Kept even across a reload (Phase 13).
-export function loadTimer() {
-  return migrateTimer(loadValue(TIMER_KEY))
-}
-
-export function saveTimer(timer) {
-  saveValue(TIMER_KEY, timer)
 }
 
 // Free hours per day, the active Area limit and rollover. Always comes

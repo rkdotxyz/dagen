@@ -7,49 +7,42 @@
   fixed, planned and free hours.
 
   The schedule lists everything on the day: big times on the left, then
-  what it is (a tick for tasks, a lock for fixed events) with its Area
-  and length, and on the right Start, "running", or Log as planned for a
-  block that's over with nothing logged. "Any time" tasks come last.
-  Under it: + Event, + Task, and "Pull in a task" from To place.
-
-  Beside it (below on a phone), the day's time log.
+  what it is (a tick for tasks, a lock for fixed ones) with its Area and
+  length. Events from your Google calendars are here too, in their
+  Area's colour, and open in the same pop-up as anything else. "Any
+  time" tasks come last. Under it: + Task, and "Pull in a task" from To
+  place.
 */
 
-import { LockIcon, PencilIcon, PlusIcon } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { LockIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { NativeSelect } from '@/components/ui/native-select'
-import { findArea } from '../lib/areas.js'
+import { areaPath, findArea } from '../lib/areas.js'
 import { isFixedItem } from '../lib/capacity.js'
 import { itemColor } from '../lib/colors.js'
 import { formatDuration, formatHours, formatMonthLabel, weekDays } from '../lib/dates.js'
 import { dayHeadline } from '../lib/planning.js'
-import { entryMinutes } from '../lib/timer.js'
 import CapacityBar from './CapacityBar.jsx'
 import { TaskPills, TitleIcons } from './TaskMarks.jsx'
 import ViewHead, { NavButtons } from './ViewHead.jsx'
 import WeekStrip from './WeekStrip.jsx'
-
-const SOURCE_NAMES = { timer: 'timer', manual: 'by hand', 'as-planned': 'as planned' }
 
 // "Saturday 28 November"
 function longDate(day) {
   return new Date(`${day}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 }
 
-function ScheduleRow({ item, area, color, conflicts, today, timer, isRule, onEdit, onToggle }) {
+function ScheduleRow({ item, areaName, color, conflicts, today, repeat, onEdit, onToggle }) {
   const isBusy = Boolean(item.external)
   const isDone = item.status === 'done'
   const fixed = isFixedItem(item)
-  const running = timer.runningTaskId === item.id
 
   const meta = [
-    area?.name,
+    areaName,
     formatDuration(item.durationMin),
     fixed && 'fixed',
-    isRule && 'weekly',
+    repeat,
     isBusy && 'from your calendar',
   ].filter(Boolean)
 
@@ -64,15 +57,11 @@ function ScheduleRow({ item, area, color, conflicts, today, timer, isRule, onEdi
           <Checkbox checked={isDone} onCheckedChange={() => onToggle(item.id)} aria-label={`Done: ${item.title}`} />
         )}
         <div className="item-text">
-          {isBusy ? (
-            <span>{item.title}</span>
-          ) : (
-            <button type="button" className="link-button sched-title" onClick={() => onEdit(item)} aria-label={`Edit ${item.title}`}>
-              {item.tentative && <span className="tilde">~</span>}
-              <TitleIcons task={{ ...item, fixed: false }} />
-              {item.title}
-            </button>
-          )}
+          <button type="button" className="link-button sched-title" onClick={() => onEdit(item)} aria-label={`Edit ${item.title}`}>
+            {item.tentative && <span className="tilde">~</span>}
+            <TitleIcons task={{ ...item, fixed: false }} />
+            {item.title}
+          </button>
           <span className="meta">
             <span className="dot" style={{ backgroundColor: color }} />
             {meta.join(' · ')}
@@ -84,68 +73,7 @@ function ScheduleRow({ item, area, color, conflicts, today, timer, isRule, onEdi
         </div>
       </div>
 
-      <div className="sched-actions">
-        {!isBusy &&
-          (running ? (
-            <Badge className="running-badge">running</Badge>
-          ) : (
-            !isDone && (
-              <Button size="sm" variant="outline" onClick={() => timer.onStart(item)} aria-label={`Start ${item.title}`}>
-                Start
-              </Button>
-            )
-          ))}
-        {!isBusy && !running && timer.canLogAsPlanned(item) && (
-          <Button size="sm" variant="outline" onClick={() => timer.onLogAsPlanned(item)}>
-            Log as planned
-          </Button>
-        )}
-      </div>
     </li>
-  )
-}
-
-function TimeLogCard({ entries, areas, onAdd, onEdit }) {
-  const total = entries.reduce((sum, entry) => sum + entryMinutes(entry), 0)
-
-  return (
-    <Card className="side-card gap-2 py-3" role="region" aria-label="Time log">
-      <CardHeader className="card-head">
-        <CardTitle>
-          Time log <Badge variant="secondary">{total > 0 ? formatDuration(total) : '0m'}</Badge>
-        </CardTitle>
-        <Button size="sm" variant="outline" onClick={onAdd}>
-          <PlusIcon />
-          Log time
-        </Button>
-      </CardHeader>
-      <CardContent>
-        {entries.length === 0 ? (
-          <p className="empty">No time logged yet. Start a block, or log time you forgot to track.</p>
-        ) : (
-          <ul className="item-list">
-            {entries.map((entry) => {
-              const area = findArea(areas, entry.areaId)
-              return (
-                <li key={entry.id} className="item">
-                  <span className="dot" style={{ backgroundColor: itemColor(entry, areas) }} />
-                  <span className="item-text">
-                    <span>{entry.label}</span>
-                    <span className="meta">
-                      {entry.start.slice(11, 16)}–{entry.end.slice(11, 16)} · {formatDuration(entryMinutes(entry))}
-                      {area && ` · ${area.name}`} · {SOURCE_NAMES[entry.source] ?? entry.source}
-                    </span>
-                  </span>
-                  <Button variant="ghost" size="icon" onClick={() => onEdit(entry.id)} aria-label={`Edit time: ${entry.label}`}>
-                    <PencilIcon />
-                  </Button>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
   )
 }
 
@@ -158,10 +86,7 @@ function DayView({
   conflicts,
   summary,
   markers,
-  entries,
-  trackedHours,
   toPlace,
-  timer,
   onSelectDay,
   onShiftDay,
   onToday,
@@ -171,17 +96,17 @@ function DayView({
   onToggle,
   onNew,
   onPullIn,
-  onEditEntry,
 }) {
   const days = weekDays(day)
   const planned = items.filter((item) => !item.external).reduce((sum, item) => sum + item.durationMin, 0) / 60
-  const isRule = (item) => Boolean(item.templateId && templates.some((rule) => rule.id === item.templateId && rule.fixed))
+  // "weekly" or "daily" beside a copy made by a repeating rule.
+  const repeatOf = (item) => templates.find((rule) => rule.id === item.templateId)?.repeat ?? null
 
   return (
     <section className="view" aria-label="Day">
       <ViewHead
         title={dayHeadline(summary)}
-        sub={`${longDate(day)} · ${items.length} ${items.length === 1 ? 'block' : 'blocks'} · ${formatHours(planned)} planned · ${formatHours(trackedHours)} tracked`}
+        sub={`${longDate(day)} · ${items.length} ${items.length === 1 ? 'block' : 'blocks'} · ${formatHours(planned)} planned`}
       >
         <NavButtons unit="day" todayName="Go to today" onShift={onShiftDay} onToday={onToday} />
       </ViewHead>
@@ -198,8 +123,7 @@ function DayView({
 
       <CapacityBar summary={summary} />
 
-      <div className="grid2">
-        <div className="main-col">
+      <div className="day-main">
           {summary.away && (
             <button type="button" className="away-banner wide" onClick={() => onEditAway(summary.away)}>
               {summary.away.title}: time away, no capacity
@@ -214,12 +138,11 @@ function DayView({
                 <ScheduleRow
                   key={item.id}
                   item={item}
-                  area={findArea(areas, item.areaId)}
-                  color={item.external ? 'var(--muted-foreground)' : itemColor(item, areas)}
+                  areaName={findArea(areas, item.areaId) ? areaPath(areas, findArea(areas, item.areaId)) : null}
+                  color={itemColor(item, areas)}
                   conflicts={conflicts[item.id] ?? []}
                   today={today}
-                  timer={timer}
-                  isRule={isRule(item)}
+                  repeat={repeatOf(item)}
                   onEdit={onEdit}
                   onToggle={onToggle}
                 />
@@ -228,9 +151,6 @@ function DayView({
           )}
 
           <div className="item-actions day-actions">
-            <Button variant="outline" onClick={() => onNew('event', day)}>
-              + Event
-            </Button>
             <Button variant="outline" onClick={() => onNew('task', day)}>
               + Task
             </Button>
@@ -250,11 +170,6 @@ function DayView({
               </NativeSelect>
             )}
           </div>
-        </div>
-
-        <aside className="side-col">
-          <TimeLogCard entries={entries} areas={areas} onAdd={() => onNew('log', day)} onEdit={onEditEntry} />
-        </aside>
       </div>
     </section>
   )

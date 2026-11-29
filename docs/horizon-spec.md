@@ -429,3 +429,10 @@ Later the same day:
 - The Quarter screen is folded into the Month: its triage and outcomes sit under the month calendar, for the quarter the month is in. The timeline is dropped (the calendar shows the dates).
 - The rail has two groups: Day · Week · Month, then All tasks · Insights · Areas and settings. Dagen opens on the Day.
 - One Google sign-in at the bottom of the rail does both the account and Google Calendar; one Sign out ends both.
+
+After v3.0, round 2 (RK, 2026-11-29):
+- Task and Event become one form with a Fixed switch and Repeats; time away moves to settings.
+- All time tracking goes (timer, Now bar clock, time log, Log time); Insights counts ticked-off tasks.
+- Areas → sub-areas (two levels) replace the 8 categories and the life areas. Each Area picks a Google colour, one Google calendar (sub-areas inherit) and a title prefix used in Google Calendar only.
+- Events from enabled calendars show in Dagen, coloured by their linked Area, and are fully editable (changes go back to Google).
+- A canvas for Areas and calendars (drag to link), with a list on phones. One big PR.

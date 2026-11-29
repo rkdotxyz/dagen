@@ -10,7 +10,7 @@
   default, so an old save loads with nothing lost and nothing guessed.
 */
 
-import { CATEGORIES, DEFAULT_CATEGORY_ID, LIFE_AREAS, lifeFromCategory } from '../config.js'
+import { DEFAULT_COLOR_ID, getColor } from '../config.js'
 import { makeStart, todayISO } from './dates.js'
 import { withDay } from './placement.js'
 
@@ -25,21 +25,18 @@ export const TASK_DEFAULTS = {
   doneAt: null,
 }
 
-// Brings one task up to date. Three steps, oldest first:
+// Brings one task up to date. Two steps, oldest first:
 //
-//   1. Phase 1 tasks have no categoryId, and a task can point at a
-//      category you later renamed in config.js. Either way it gets the
-//      default category, so it can't vanish.
-//   2. Tasks saved before Phase 4 have no time at all. They're put at
+//   1. Tasks saved before Phase 4 have no time at all. They're put at
 //      09:00 today for half an hour AND marked tentative: a time that
 //      needs a second look. Only tasks from before Phase 11 get this
 //      (they have no "day" field yet). A newer task with no start is
 //      unplaced ON PURPOSE and must stay that way.
-//   3. Phase 11's fields are filled in with their defaults, and day is
+//   2. Phase 11's fields are filled in with their defaults, and day is
 //      read from start.
+// (An old categoryId is left on the task untouched; nothing reads it now.)
 export function migrateTask(task) {
-  const known = CATEGORIES.some((category) => category.id === task.categoryId)
-  let next = known ? task : { ...task, categoryId: DEFAULT_CATEGORY_ID }
+  let next = task
 
   // "in" asks whether the key exists at all, even when it holds null.
   const beforePhase11 = !('day' in next)
@@ -63,6 +60,18 @@ export const DEFAULT_SETTINGS = {
   capacity: { weekday: 8, weekend: 4 },
   activeAreaLimit: 5,
   rolloverEnabled: true,
+  // Where you dragged each box on the Areas canvas: { [id]: { x, y } }.
+  canvas: {},
+}
+
+// Only positions with two real numbers survive.
+function migrateCanvas(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      ([, point]) => point && Number.isFinite(point.x) && Number.isFinite(point.y),
+    ),
+  )
 }
 
 // Settings saved by an older version may be missing a field, or have a
@@ -87,12 +96,22 @@ export function migrateSettings(saved) {
       typeof value.rolloverEnabled === 'boolean'
         ? value.rolloverEnabled
         : DEFAULT_SETTINGS.rolloverEnabled,
+    canvas: migrateCanvas(value.canvas),
   }
 }
 
 // The fields every Area has. See areas.js for what they mean.
+//   parentId    null for a top-level Area, or the Area it sits under
+//   colorId     one of Google's 11 (config.js); null on a sub-area means
+//               "same as its parent"
+//   calendarId  the Google calendar its events go to; null means "same as
+//               its parent", or the main calendar at the top
+//   prefix      put in front of event titles in Google Calendar only
 export const AREA_DEFAULTS = {
-  categoryId: DEFAULT_CATEGORY_ID,
+  parentId: null,
+  colorId: null,
+  calendarId: null,
+  prefix: '',
   status: 'active',
   monthlyBudgetHours: 0,
   outcome: '',
@@ -102,22 +121,31 @@ export const AREA_DEFAULTS = {
   archived: false,
 }
 
-// Since the Horizon layout every Area has a life area (config.js). One
-// saved before that gets a guess from its category.
-export function migrateArea(area) {
-  const known = CATEGORIES.some((category) => category.id === area.categoryId)
-  const next = { ...AREA_DEFAULTS, ...area }
-  const withCategory = known ? next : { ...next, categoryId: DEFAULT_CATEGORY_ID }
-  const lifeKnown = LIFE_AREAS.some((life) => life.id === withCategory.life)
-  return lifeKnown ? withCategory : { ...withCategory, life: lifeFromCategory(withCategory.categoryId) }
+// The colour each of the old 8 categories had in Google Calendar. An Area
+// made before the rework keeps its category's colour.
+const OLD_CATEGORY_COLORS = {
+  appointments: '11',
+  classes: '8',
+  chores: '2',
+  meals: '5',
+  projects: '9',
+  learning: '7',
+  social: '4',
+  personal: '3',
 }
 
-// The running timer is one object or nothing. Anything else (an old
-// save, a half-written value) means no timer is running.
-export function migrateTimer(saved) {
-  return saved && typeof saved === 'object' && typeof saved.startedAt === 'string'
-    ? saved
-    : null
+// Since the Areas rework, Areas have a parent, a Google colour, a calendar
+// and a prefix, and no category or life area. An older Area becomes a
+// top-level one in its category's colour, on the main calendar.
+export function migrateArea(area) {
+  const next = { ...AREA_DEFAULTS, ...area }
+  delete next.categoryId
+  delete next.life
+  if (!next.parentId && !getColor(next.colorId)) {
+    next.colorId = OLD_CATEGORY_COLORS[area.categoryId] ?? DEFAULT_COLOR_ID
+  }
+  if (next.parentId && next.colorId !== null && !getColor(next.colorId)) next.colorId = null
+  return next
 }
 
 // Keeps only real objects from a saved list, so one damaged entry can't

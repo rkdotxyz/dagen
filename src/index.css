@@ -343,77 +343,19 @@
     }
   }
 
-  /* ---------- The Now bar ---------- */
+  /* ---------- The top bar: + Add, on every screen ---------- */
 
-  .now-bar {
+  .top-bar {
     position: sticky;
     top: 0;
     z-index: 9;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.75rem;
     padding: 0.75rem 0;
     background: var(--background);
     border-bottom: 1px solid var(--border);
-  }
-
-  .pulse {
-    width: 0.6rem;
-    height: 0.6rem;
-    border-radius: 50%;
-    background: var(--destructive);
-    visibility: hidden;
-  }
-
-  .now-bar.running .pulse {
-    visibility: visible;
-    animation: pulse 1.6s infinite;
-  }
-
-  @keyframes pulse {
-    50% {
-      opacity: 0.25;
-    }
-  }
-
-  .now-what {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-
-  .now-label {
-    font-size: 0.75rem;
-    color: var(--muted-foreground);
-  }
-
-  .now-task {
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .now-bar:not(.running) .now-task {
-    color: var(--muted-foreground);
-    font-weight: 400;
-  }
-
-  /* Tabular digits: every digit is the same width, so the clock doesn't
-     jiggle as it counts. */
-  .now-clock {
-    margin-left: auto;
-    font-size: 1.6rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
-  }
-
-  @media (max-width: 760px) {
-    .now-clock {
-      font-size: 1.3rem;
-    }
   }
 
   /* ---------- A screen: title, main and side ---------- */
@@ -768,10 +710,6 @@
     text-decoration: line-through;
   }
 
-  .blk.run {
-    outline: 2px solid var(--destructive);
-  }
-
   .blk.clash {
     border-color: var(--warn);
   }
@@ -784,37 +722,6 @@
     color: var(--muted-foreground);
     font-size: 0.72rem;
     white-space: nowrap;
-  }
-
-  .play {
-    display: inline-flex;
-    padding: 0.1rem;
-    border: 0;
-    background: none;
-    color: var(--muted-foreground);
-    cursor: pointer;
-  }
-
-  .play svg {
-    width: 0.8rem;
-    height: 0.8rem;
-  }
-
-  .play:hover {
-    color: var(--foreground);
-  }
-
-  /* On a touch screen the play button needs a bigger target. */
-  @media (pointer: coarse) {
-    .play {
-      position: relative;
-    }
-
-    .play::after {
-      content: '';
-      position: absolute;
-      inset: -0.75rem;
-    }
   }
 
   .blk-name {
@@ -1357,6 +1264,142 @@
     opacity: 0.55;
   }
 
+  /* ---------- The Areas canvas ---------- */
+
+  .cv {
+    height: 30rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+  }
+
+  /* React Flow follows the app's own colours. */
+  .cv .react-flow {
+    --xy-background-color: var(--background);
+    --xy-node-background-color: var(--card);
+    --xy-edge-stroke: var(--muted-foreground);
+    --xy-handle-background-color: var(--foreground);
+    --xy-controls-button-background-color: var(--card);
+    --xy-controls-button-color: var(--foreground);
+  }
+
+  .cv-node {
+    min-width: 13rem;
+    max-width: 16rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--c, var(--border));
+    border-radius: var(--radius-md);
+    background: var(--card);
+    color: var(--card-foreground);
+    font-size: 0.85rem;
+  }
+
+  .cv-sub {
+    min-width: 11rem;
+  }
+
+  .cv-calendar {
+    border-left-width: 1px;
+    border-style: dashed;
+  }
+
+  .cv-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .cv-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .cv-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.2rem;
+    color: var(--muted-foreground);
+    font-size: 0.72rem;
+  }
+
+  .cv-prefix {
+    font-weight: 600;
+  }
+
+  .cv-icon {
+    display: inline-flex;
+    padding: 0.15rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+
+  .cv-icon:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+
+  .cv-icon svg,
+  .cv-cal-icon {
+    width: 0.85rem;
+    height: 0.85rem;
+  }
+
+  /* The Area form's colour swatches: Google Calendar's 11. */
+  .swatches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .swatch {
+    width: 1.6rem;
+    height: 1.6rem;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .swatch.on {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
+  }
+
+  .swatch-same {
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: none;
+    color: var(--foreground);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+
+  .swatch-same.on {
+    background: var(--secondary);
+    font-weight: 600;
+  }
+
+  .row-buttons {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .area-tree .sub td:first-child {
+    padding-left: 1.75rem;
+  }
+
   /* ---------- All tasks ---------- */
 
   .all-filters {
@@ -1591,7 +1634,4 @@
     gap: 0.5rem;
   }
 
-  .running-badge {
-    flex-shrink: 0;
-  }
 }

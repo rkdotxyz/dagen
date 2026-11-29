@@ -5,6 +5,11 @@
   are turned into the same shape as a task, purely so the overlap rule
   from Phase 4 can judge them without knowing they're different.
 
+  Since the Areas rework they show with their real title, in the colour
+  of the Area linked to their calendar (areaFor), and can be edited in
+  Dagen: each block keeps the calendar and event it came from. The
+  fetcher tags each event with its calendar (event.calendarId).
+
   Three kinds are skipped on purpose:
     - Dagen's own events, which are already in the task list
     - all-day events: holidays and birthdays aren't appointments
@@ -14,7 +19,7 @@
 
 import { taskIdOf } from './incoming.js'
 
-export function toBusyBlocks(events) {
+export function toBusyBlocks(events, areaFor = () => null) {
   return events
     .filter((event) => event.status !== 'cancelled')
     .filter((event) => !taskIdOf(event))
@@ -30,9 +35,12 @@ export function toBusyBlocks(events) {
         (Date.parse(event.end.dateTime) - Date.parse(event.start.dateTime)) / 60000,
       ),
       status: 'todo',
-      // Marks it as something you can't edit here. The rows use this to
-      // avoid offering a pencil on a lecture.
+      // From a calendar, not made by Dagen. Fixed: it takes capacity.
       external: true,
+      fixed: true,
+      calendarId: event.calendarId ?? null,
+      eventId: event.id,
+      areaId: areaFor(event.calendarId ?? null),
       // Google marks each copy of a repeating event with the id of the
       // series. The Month view leaves those out of its day labels (a
       // weekly lecture in every cell would drown everything else).

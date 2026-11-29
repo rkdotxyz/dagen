@@ -4,7 +4,8 @@
   The master list: what To place shows for the week, but for everything.
   Filters along the top:
     Show     Open · No day · Done · All (with how many each would list)
-    Area     every Area, tasks with no Area, or one Area
+    Area     every Area, tasks with no Area, or one Area (a top-level
+             Area includes its sub-areas)
     Search   words in the title
 
   Each row: a tick for done, the title (click to edit it in the pop-up,
@@ -20,9 +21,8 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { NativeSelect } from '@/components/ui/native-select'
-import { LIFE_AREAS } from '../config.js'
 import { SHOW_OPTIONS, allTasksHeadline, filterTasks, isLate, showCounts } from '../lib/allTasks.js'
-import { findArea } from '../lib/areas.js'
+import { areaPath, areaTree, childrenOf, findArea } from '../lib/areas.js'
 import { itemColor } from '../lib/colors.js'
 import { formatDuration, formatShortDay } from '../lib/dates.js'
 import { dayOf, timeOf } from '../lib/placement.js'
@@ -35,27 +35,19 @@ const EMPTY = {
   all: 'No tasks yet. Add one with + Add.',
 }
 
+// "KTH" also lists its sub-areas' tasks; "KTH › DM2601" only that one.
 function AreaFilter({ areas, value, onChange }) {
-  const live = areas.filter((area) => !area.archived)
   return (
     <label className="field all-filter">
       Area
       <NativeSelect value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">Every Area</option>
         <option value="none">No Area</option>
-        {LIFE_AREAS.map((life) => {
-          const inLife = live.filter((area) => area.life === life.id)
-          if (inLife.length === 0) return null
-          return (
-            <optgroup key={life.id} label={life.name}>
-              {inLife.map((area) => (
-                <option key={area.id} value={area.id}>
-                  {area.name}
-                </option>
-              ))}
-            </optgroup>
-          )
-        })}
+        {areaTree(areas).map((area) => (
+          <option key={area.id} value={area.id}>
+            {areaPath(areas, area)}
+          </option>
+        ))}
       </NativeSelect>
     </label>
   )
@@ -67,7 +59,9 @@ function AllTasksView({ tasks, areas, today, onEdit, onToggle, onNew }) {
   const [query, setQuery] = useState('')
 
   const counts = showCounts(tasks)
-  const rows = filterTasks(tasks, { show: show, area: area, query: query })
+  // A top-level Area includes its sub-areas.
+  const inArea = area && area !== 'none' ? [area, ...childrenOf(areas, area).map((item) => item.id)] : area
+  const rows = filterTasks(tasks, { show: show, area: inArea, query: query })
   const filtered = area !== '' || query.trim() !== ''
 
   return (
@@ -140,7 +134,7 @@ function AllTasksView({ tasks, areas, today, onEdit, onToggle, onNew }) {
                             {task.title}
                           </button>
                         </td>
-                        <td className="meta">{owner ? owner.name : '—'}</td>
+                        <td className="meta">{owner ? areaPath(areas, owner) : '—'}</td>
                         <td className={late && day !== null && day < today ? 'clash-note' : day === null ? 'meta' : undefined}>
                           {day === null ? 'No day' : `${formatShortDay(day)}${time ? ` · ${time}` : ''}`}
                         </td>

@@ -44,7 +44,6 @@ describe('missingTasks', () => {
     expect(made[0]).toMatchObject({
       templateId: 'cook',
       title: 'Cook dinner',
-      categoryId: 'meals',
       start: '2026-10-10T18:00',
       durationMin: 60,
       status: 'todo',
