@@ -372,3 +372,20 @@
 
 **Learned**
 - (fill in)
+
+
+## After v3.0: All tasks
+
+**Date:** 2026-11-29
+
+**What I did**
+- An All tasks screen in the rail, between Day and Insights: every task in one table, with a day or without (fixed events and repeating copies stay on the calendar screens)
+- Show: Open · No day · Done · All, with counts; filters by Area (or no Area) and words in the title
+- Tick to mark done; click a title to edit it in the pop-up, where you can give it a day. A day or deadline that has passed shows in the warning colour
+- Rules in `src/lib/allTasks.js`, with tests. No new storage: tasks without a day were already saved (and synced to Supabase when signed in)
+
+**What broke and how I fixed it**
+- (fill in)
+
+**Learned**
+- (fill in)

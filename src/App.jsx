@@ -28,6 +28,9 @@
   Since Phase 16 the Insights screen compares what you planned with what
   you tracked (insights.js), for this week, month or quarter.
 
+  After v3.0 there's an All tasks screen: every task in one table, with
+  a day or without, and filters (allTasks.js).
+
   Since Phase 15 there's a Quarter screen (triage, a timeline, outcomes),
   and away blocks can be added in the Areas panel.
 
@@ -37,6 +40,7 @@
 */
 
 import { useEffect, useRef, useState } from 'react'
+import AllTasksView from './components/AllTasksView.jsx'
 import DayView from './components/DayView.jsx'
 import Editor from './components/Editor.jsx'
 import InsightsView from './components/InsightsView.jsx'
@@ -50,6 +54,7 @@ import Toast from './components/Toast.jsx'
 import WeekView from './components/WeekView.jsx'
 import Welcome from './components/Welcome.jsx'
 import { DEFAULT_CATEGORY_ID, DEFAULT_TAB, TABS } from './config.js'
+import { showCounts } from './lib/allTasks.js'
 import { activeCount, createArea, isInUse, removeArea, updateArea } from './lib/areas.js'
 import { toBusyBlocks } from './lib/busy.js'
 import { createBusyCache, uniqueEvents } from './lib/busyCache.js'
@@ -1011,6 +1016,7 @@ function App() {
     month: shortMonth(monthDay),
     week: `W${isoWeek(weekDay)}`,
     day: formatShortDay(selectedDay).split(' ').slice(0, 2).join(' '),
+    tasks: `${showCounts(tasks).open} open`,
   }
   const saved = !isConfigured || !session ? 'Saved on this device only' : syncing ? 'Saving…' : 'Saved to your account'
 
@@ -1143,6 +1149,17 @@ function App() {
             onNew={(kind, day) => openForm({ kind: kind, day: day })}
             onPullIn={placeTask}
             onEditEntry={(id) => openForm({ kind: 'log', target: { type: 'entry', id: id } })}
+          />
+        )}
+
+        {tab === 'tasks' && (
+          <AllTasksView
+            tasks={tasks}
+            areas={areas}
+            today={today}
+            onEdit={(task) => editItem(task)}
+            onToggle={toggleTask}
+            onNew={() => openForm({ kind: 'task', day: '' })}
           />
         )}
 

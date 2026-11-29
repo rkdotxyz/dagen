@@ -229,7 +229,7 @@ function addArea({ name, life, category, status, hours }) {
 
 // ---- The shell ----
 
-test('the rail lists the screens from quarter down to day, then insights and settings', () => {
+test('the rail lists the screens from quarter down to day, then all tasks, insights and settings', () => {
   render(<App />)
   const tabs = within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('button')
   expect(tabs.map((tab) => tab.getAttribute('aria-label'))).toEqual([
@@ -237,6 +237,7 @@ test('the rail lists the screens from quarter down to day, then insights and set
     'Month',
     'Week',
     'Day',
+    'All tasks',
     'Insights',
     'Areas and settings',
   ])
@@ -1314,4 +1315,79 @@ test('Start empty asks twice, clears everything, and can be undone', () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
   expect(saved('dagen.tasks.v1')).toHaveLength(1)
+})
+
+// ---- All tasks ----
+
+test('All tasks lists every open task, with a day or without, and leaves out fixed events', () => {
+  seed([
+    { id: 't1', title: 'Write the essay' },
+    { id: 't2', title: 'Read chapter 3', day: today },
+    { id: 't3', title: 'Old one', status: 'done' },
+    { id: 't4', title: 'Dentist', fixed: true, start: `${today}T09:00` },
+  ])
+  render(<App />)
+  openTab('All tasks')
+  expect(window.location.hash).toBe('#tasks')
+
+  const view = within(screen.getByRole('region', { name: 'All tasks' }))
+  expect(view.getByRole('heading', { name: '2 open tasks, 1 with no day yet' })).toBeTruthy()
+  const list = within(view.getByRole('region', { name: 'Task list' }))
+  expect(list.getByRole('button', { name: 'Edit Write the essay' })).toBeTruthy()
+  expect(list.getByRole('button', { name: 'Edit Read chapter 3' })).toBeTruthy()
+  expect(list.queryByRole('button', { name: 'Edit Old one' })).toBeNull()
+  expect(list.queryByRole('button', { name: 'Edit Dentist' })).toBeNull()
+  expect(list.getByText('No day')).toBeTruthy()
+})
+
+test('All tasks filters by No day, Done, Area and words in the title', () => {
+  seedAreas([{ id: 'a1', name: 'Thesis' }])
+  seed([
+    { id: 't1', title: 'Write the essay', areaId: 'a1' },
+    { id: 't2', title: 'Read chapter 3', day: today },
+    { id: 't3', title: 'Old one', status: 'done' },
+  ])
+  render(<App />)
+  openTab('All tasks')
+  const view = within(screen.getByRole('region', { name: 'All tasks' }))
+  const list = () => within(view.getByRole('region', { name: 'Task list' }))
+
+  fireEvent.click(view.getByRole('button', { name: 'No day · 1' }))
+  expect(list().queryByRole('button', { name: 'Edit Read chapter 3' })).toBeNull()
+  expect(list().getByRole('button', { name: 'Edit Write the essay' })).toBeTruthy()
+
+  fireEvent.click(view.getByRole('button', { name: 'Done · 1' }))
+  expect(list().getByRole('button', { name: 'Edit Old one' })).toBeTruthy()
+
+  fireEvent.click(view.getByRole('button', { name: 'All · 3' }))
+  choose(view, 'Area', 'Thesis')
+  expect(list().getAllByRole('button', { name: /^Edit / })).toHaveLength(1)
+
+  choose(view, 'Area', 'Every Area')
+  change(view, 'Search', 'chapter')
+  expect(list().getAllByRole('button', { name: /^Edit / }).map((button) => button.textContent)).toEqual(['Read chapter 3'])
+
+  change(view, 'Search', 'nothing like this')
+  expect(view.getByText('No tasks match these filters.')).toBeTruthy()
+})
+
+test('All tasks: ticking marks a task done, and a click opens it in the pop-up to give it a day', () => {
+  seed([{ id: 't1', title: 'Write the essay' }])
+  render(<App />)
+  openTab('All tasks')
+
+  // A ticked task leaves the Open list, and is under Done.
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Done: Write the essay' }))
+  expect(saved('dagen.tasks.v1')[0].status).toBe('done')
+  expect(screen.queryByRole('checkbox', { name: 'Done: Write the essay' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Done · 1' }))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Done: Write the essay' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Open · 1' }))
+
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Write the essay' }))
+  const form = modal()
+  change(form, 'Planned for (optional)', today)
+  fireEvent.click(form.getByRole('button', { name: 'Save' }))
+  expect(saved('dagen.tasks.v1')[0].day).toBe(today)
+  expect(screen.getByRole('heading', { name: '1 open task, all with a day' })).toBeTruthy()
 })

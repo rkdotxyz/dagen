@@ -1355,6 +1355,37 @@
     opacity: 0.55;
   }
 
+  /* ---------- All tasks ---------- */
+
+  .all-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.75rem;
+  }
+
+  .all-filter {
+    flex: 1 1 12rem;
+    max-width: 18rem;
+  }
+
+  .all-table .all-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 14rem;
+    white-space: normal;
+  }
+
+  .all-table td:first-child {
+    width: 2rem;
+  }
+
+  .all-table tr.is-done .all-title {
+    color: var(--muted-foreground);
+    text-decoration: line-through;
+  }
+
   .account {
     margin: 0 0 0.6rem;
     color: var(--muted-foreground);

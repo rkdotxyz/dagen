@@ -56,13 +56,14 @@ export const PUSHED_LIMIT = 3
 export const MAX_PRIORITIES = 5
 
 // The screens, in the order of the rail: from the widest horizon down to
-// the day, then the mirror (Insights) and the settings. "ready" turns a
-// tab on as its phase arrives.
+// the day, then every task in one list, the mirror (Insights) and the
+// settings. "ready" turns a tab on as its phase arrives.
 export const TABS = [
   { id: 'quarter', name: 'Quarter', ready: true },
   { id: 'month', name: 'Month', ready: true },
   { id: 'week', name: 'Week', ready: true },
   { id: 'day', name: 'Day', ready: true },
+  { id: 'tasks', name: 'All tasks', ready: true },
   { id: 'insights', name: 'Insights', ready: true },
   { id: 'areas', name: 'Areas and settings', ready: true },
 ]

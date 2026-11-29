@@ -21,6 +21,7 @@
 - **Week:** the main planning screen. It has seven days, this week's priorities, and **To place**, for tasks without a day. Deadlines turn into "start by" pills. On a computer you can drag tasks between days.
 - **Month:** a calendar of deadlines and one-off events, plus each Area's monthly hour budget, checked against the time the month really has.
 - **Quarter:** triage your Areas into Active, Maintain and Paused. There's also a three-month timeline (with labels that never overlap) and each Area's goal for the quarter.
+- **All tasks:** every task in one table, with a day or without. Filter by open, no day, done, Area or words in the title, tick tasks off, and click one to edit it or give it a day.
 - **Insights:** planned against tracked, for the week, month or quarter. It shows what's most behind, what's untouched, how good your estimates are, and where the hours went.
 - **Areas:** each thing you're involved in (a course, a project, the job search) has a life area (Study, Career, Making, Life), a status and a monthly budget. Its life area colours its tasks and splits Insights; its category sets the colour in Google Calendar.
 - **One pop-up for everything:** + Add (or `N`) opens it with Task · Event · Log time · Area. An Event is a one-off fixed event, a weekly one (with an Until date), or time away.

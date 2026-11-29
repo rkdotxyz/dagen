@@ -3,10 +3,11 @@
   the top).
 
   From the widest horizon to the narrowest: Quarter, Month, Week, Day,
-  then Insights (the mirror) and Areas and settings. Each tab carries a
-  small note of where that screen is ("W48", "Nov"), the legend explains
-  the colours, and the line at the bottom says where your planner is
-  saved. On a phone the legend and that line are hidden to save room.
+  then All tasks, Insights (the mirror) and Areas and settings. Each tab
+  carries a small note of where that screen is ("W48", "Nov", "12 open"),
+  the legend explains the colours, and the line at the bottom says
+  where your planner is saved. On a phone the legend and that line are
+  hidden to save room.
 */
 
 import { LIFE_AREAS, TABS } from '../config.js'
