@@ -36,6 +36,8 @@ describe('createArea', () => {
       id: 'a_rk',
       name: 'Räckvidd (NAVET)',
       categoryId: 'projects',
+      // Added for the Horizon layout: guessed from the category.
+      life: 'making',
       status: 'active',
       monthlyBudgetHours: 20,
       outcome: '',

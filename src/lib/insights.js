@@ -17,10 +17,11 @@
   Like everything in lib/, "now" is passed in so tests can choose it.
 */
 
-import { CATEGORIES, DEFAULT_CATEGORY_ID } from '../config.js'
+import { CATEGORIES, DEFAULT_CATEGORY_ID, lifeFromCategory } from '../config.js'
 import { liveAreas } from './areas.js'
 import { addDays, daysBetween, startOfWeek, toStart } from './dates.js'
 import { shiftMonth, startOfMonth } from './month.js'
+import { quarterRange } from './quarter.js'
 import { dayOf } from './placement.js'
 import { entryMinutes } from './timer.js'
 
@@ -33,7 +34,7 @@ export const BUSY_SWITCHING = 6
 
 // ---- Ranges ----
 
-// The current week, month or quarter (three months from this one), as
+// The current week, month or calendar quarter (Jan–Mar, Apr–Jun, …), as
 // { from, to, name, within }: name starts a sentence ("November went
 // to…"), within ends one ("Nothing tracked in November yet").
 export function periodRange(period, today) {
@@ -42,7 +43,7 @@ export function periodRange(period, today) {
     return { from: from, to: addDays(from, 6), name: 'This week', within: 'this week' }
   }
 
-  const from = startOfMonth(today)
+  const from = period === 'quarter' ? quarterRange(today).start : startOfMonth(today)
   const months = period === 'quarter' ? 3 : 1
   const to = addDays(shiftMonth(from, months), -1)
   const monthLabel = (day, options) =>
@@ -230,31 +231,52 @@ export function topLabels(entries, n = 5) {
     .slice(0, n)
 }
 
+// ---- By life area ----
+//
+// Since the Horizon layout, Insights splits time by the four life areas
+// (config.js). An entry or task belongs to its Area's life area; one with
+// no Area is placed by its category (lifeFromCategory).
+
+function lifeOf(item, areas) {
+  const area = item.areaId ? areas.find((candidate) => candidate.id === item.areaId) : null
+  return area?.life ?? lifeFromCategory(item.categoryId)
+}
+
+export function trackedByLife(entries, areas) {
+  return sumBy(entries, (entry) => lifeOf(entry, areas), entryMinutes)
+}
+
+export function plannedByLife(range, tasks, today, areas) {
+  return sumBy(plannedTasks(range, tasks, today), (task) => lifeOf(task, areas), (task) => task.durationMin)
+}
+
 // ---- Shares and balance ----
 
-// Hours per category as shares of the total, in config.js order, with
-// the ones that have no hours left out: [{ category, hours, share }].
-export function categoryShares(totals) {
+// Hours per group as shares of the total, in the groups' order, with the
+// ones that have no hours left out: [{ category, hours, share }]. The
+// groups are the categories by default, or LIFE_AREAS (each has id and
+// name; "category" is just the key the group is under).
+export function categoryShares(totals, groups = CATEGORIES) {
   const sum = Object.values(totals).reduce((total, hours) => total + hours, 0)
   if (sum === 0) return []
-  return CATEGORIES.filter((category) => (totals[category.id] ?? 0) > 0).map((category) => ({
-    category: category,
-    hours: totals[category.id],
-    share: totals[category.id] / sum,
+  return groups.filter((group) => (totals[group.id] ?? 0) > 0).map((group) => ({
+    category: group,
+    hours: totals[group.id],
+    share: totals[group.id] / sum,
   }))
 }
 
 // How closely the split of tracked time matches the split of planned
-// time, 0 to 100. Each category's gap between its tracked share and its
+// time, 0 to 100. Each group's gap between its tracked share and its
 // planned share is added up; that total (at most 2) is scaled so 1.2
 // already counts as no match at all. null without both kinds of data.
-export function balanceScore(plannedTotals, trackedTotals) {
-  const planned = categoryShares(plannedTotals)
-  const tracked = categoryShares(trackedTotals)
+export function balanceScore(plannedTotals, trackedTotals, groups = CATEGORIES) {
+  const planned = categoryShares(plannedTotals, groups)
+  const tracked = categoryShares(trackedTotals, groups)
   if (planned.length === 0 || tracked.length === 0) return null
 
   const shareOf = (list, id) => list.find((item) => item.category.id === id)?.share ?? 0
-  const gap = CATEGORIES.reduce(
+  const gap = groups.reduce(
     (total, category) => total + Math.abs(shareOf(tracked, category.id) - shareOf(planned, category.id)),
     0,
   )
@@ -264,11 +286,11 @@ export function balanceScore(plannedTotals, trackedTotals) {
 
 // ---- The headline ----
 
-// "November went to Classes and Projects; Personal got 7%". The two
-// categories with the most tracked time, then the planned category that
-// got the smallest share, if it's a different one and got under 15%.
-export function insightsHeadline(range, trackedTotals, plannedTotals) {
-  const shares = categoryShares(trackedTotals).sort((a, b) => b.share - a.share)
+// "November went to Study and Making; Career got 7%". The two groups
+// with the most tracked time, then the planned group that got the
+// smallest share, if it's a different one and got under 15%.
+export function insightsHeadline(range, trackedTotals, plannedTotals, groups = CATEGORIES) {
+  const shares = categoryShares(trackedTotals, groups).sort((a, b) => b.share - a.share)
   if (shares.length === 0) return `Nothing tracked ${range.within} yet`
 
   const top = shares.slice(0, 2).map((item) => item.category.name)
@@ -282,7 +304,7 @@ export function insightsHeadline(range, trackedTotals, plannedTotals) {
     .sort((a, b) => a.share - b.share)[0]
 
   if (neglected && neglected.share < 0.15) {
-    const name = CATEGORIES.find((category) => category.id === neglected.id)?.name ?? neglected.id
+    const name = groups.find((group) => group.id === neglected.id)?.name ?? neglected.id
     sentence += `; ${name} got ${Math.round(neglected.share * 100)}%`
   }
 

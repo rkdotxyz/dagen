@@ -1,34 +1,28 @@
 /*
-  QuarterView.jsx — three months, and what you're putting your time into.
+  QuarterView.jsx — a calendar quarter, and where your attention goes.
 
   The headline counts active Areas, and says so when there are more than
-  your limit ("6 active Areas this quarter, more than 5").
+  your limit ("6 active Areas this quarter, more than 5"). ‹ Today ›
+  moves a quarter at a time (Jan–Mar, Apr–Jun, …).
 
   Three parts:
-    Triage     Active · Maintain · Paused. Tap an Area to move it to the
-               next column. This is the quarterly decision about where
-               your attention goes.
-    Timeline   months across with week ticks, one lane per Area that has
-               dates or dated things in the range: a bar from its start to
-               its end, round markers for deadlines, square ones for
-               one-off fixed events, your away blocks hatched across every
-               lane, and a line for today. Labels never overlap (see
-               placeLabels in quarter.js). On a phone, the timeline scrolls
-               sideways inside its own box.
+    Triage     Active (push forward) · Maintain (keep ticking) · Paused
+               (on purpose). Tap an Area to move it to the next column.
+    Timeline   one line across the quarter with its fixed dates and
+               deadlines: one-off events and tasks due, as markers with
+               labels above and below the line that never overlap
+               (stackLabels in quarter.js). Time away is a band; today is
+               a line. On a phone it scrolls sideways inside its box.
     Outcomes   each active Area's goal for the quarter, and the hours
                tracked on it against three months of its budget.
-
-  ‹ › move three months at a time.
 */
 
-import { useState } from 'react'
-import { ChevronLeftIcon, ChevronRightIcon, PencilIcon } from 'lucide-react'
+import { PencilIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { getCategory } from '../config.js'
 import { AREA_STATUSES, STATUS_NAMES, liveAreas } from '../lib/areas.js'
-import { formatHours, formatShortDay } from '../lib/dates.js'
+import { areaColor } from '../lib/colors.js'
+import { addDays, formatHours, formatShortDay } from '../lib/dates.js'
 import { monthName } from '../lib/month.js'
 import {
   DAY_PX,
@@ -36,38 +30,42 @@ import {
   dayX,
   estimateWidth,
   inRange,
-  lanes,
   monthStarts,
   nextStatus,
   outcomeRows,
-  placeLabels,
   quarterHeadline,
   quarterRange,
+  stackLabels,
+  timelineMarkers,
   weekStarts,
 } from '../lib/quarter.js'
+import ViewHead, { NavButtons } from './ViewHead.jsx'
 
-// Half a marker, in pixels: placeLabels keeps labels this far clear.
-const MARKER_RADIUS = 5
+const COLUMN_NOTES = { active: 'push forward', maintain: 'keep ticking', paused: 'on purpose' }
+
+// The timeline's rows of labels: two above the line, two below. The
+// month names sit in their own strip at the very top, above them all.
+const ROW_TOP = [24, 44, 100, 120]
+const AXIS_Y = 80
 
 function Triage({ areas, onCycle }) {
   const live = liveAreas(areas)
 
   return (
-    <Card className="side-card gap-3 py-3" role="region" aria-label="Triage">
-      <CardHeader>
-        <CardTitle>Triage</CardTitle>
-        <span className="heading-note">Tap an Area to move it along</span>
-      </CardHeader>
-      <CardContent className="triage">
-        {AREA_STATUSES.map((status) => {
-          const inColumn = live.filter((area) => area.status === status)
-          return (
-            <div key={status} className="triage-column" role="group" aria-label={STATUS_NAMES[status]}>
-              <h3 className="panel-subhead">
+    <div className="cols3">
+      {AREA_STATUSES.map((status) => {
+        const inColumn = live.filter((area) => area.status === status)
+        return (
+          <Card key={status} className="gap-2 py-3" role="group" aria-label={STATUS_NAMES[status]}>
+            <CardHeader className="card-head">
+              <CardTitle>
                 {STATUS_NAMES[status]} · {inColumn.length}
-              </h3>
+              </CardTitle>
+              <span className="meta">{COLUMN_NOTES[status]}</span>
+            </CardHeader>
+            <CardContent className="chips">
               {inColumn.length === 0 ? (
-                <p className="empty">None</p>
+                <span className="empty">None</span>
               ) : (
                 inColumn.map((area) => (
                   <Button
@@ -78,222 +76,130 @@ function Triage({ areas, onCycle }) {
                     onClick={() => onCycle(area.id, nextStatus(area.status))}
                     aria-label={`${area.name}, ${STATUS_NAMES[area.status]}. Move to ${STATUS_NAMES[nextStatus(area.status)]}`}
                   >
-                    <span className="dot" style={{ backgroundColor: getCategory(area.categoryId).hex }} />
+                    <span className="dot" style={{ backgroundColor: areaColor(area) }} />
                     <span className="area-chip-name">{area.name}</span>
                   </Button>
                 ))
               )}
-            </div>
-          )
-        })}
-      </CardContent>
-    </Card>
-  )
-}
-
-// One Area's lane on the timeline.
-function Lane({ lane, range, width }) {
-  const markers = lane.markers.map((marker) => ({
-    ...marker,
-    // The centre of the day the marker is on.
-    x: dayX(marker.day, range) + DAY_PX / 2,
-  }))
-  const labels = placeLabels(
-    markers.map((marker) => ({ id: marker.id, x: marker.x, width: estimateWidth(marker.label) })),
-    { radius: MARKER_RADIUS, gap: 4, trackWidth: width },
-  )
-  const labelFor = (id) => labels.find((label) => label.id === id)
-
-  return (
-    <div className="lane" role="listitem">
-      <span className="lane-name">
-        <span className="dot" style={{ backgroundColor: getCategory(lane.area.categoryId).hex }} />
-        {lane.area.name}
-      </span>
-      <div className="lane-track" style={{ width: width }}>
-        {lane.bar && (
-          <span
-            className="lane-bar"
-            style={{
-              left: dayX(lane.bar.from, range),
-              width: dayX(lane.bar.to, range) - dayX(lane.bar.from, range) + DAY_PX,
-              backgroundColor: getCategory(lane.area.categoryId).hex,
-            }}
-            aria-label={`${lane.area.name}: ${formatShortDay(lane.bar.from)} to ${formatShortDay(lane.bar.to)}`}
-            role="img"
-          />
-        )}
-
-        {markers.map((marker) => {
-          const label = labelFor(marker.id)
-          const spoken = `${marker.kind === 'deadline' ? 'Deadline' : 'Event'}: ${marker.label}, ${formatShortDay(marker.day)}`
-          return (
-            <span key={marker.id}>
-              <span
-                className={`marker marker-${marker.kind}`}
-                style={{ left: marker.x - MARKER_RADIUS }}
-                role="img"
-                aria-label={spoken}
-                title={spoken}
-              />
-              {label.side !== 'hidden' && (
-                // Decoration: the marker's own name says the same thing.
-                <span
-                  className="marker-label"
-                  style={{ left: label.left, width: label.width }}
-                  aria-hidden="true"
-                >
-                  {marker.label}
-                </span>
-              )}
-            </span>
-          )
-        })}
-      </div>
+            </CardContent>
+          </Card>
+        )
+      })}
     </div>
   )
 }
 
-function Timeline({ areas, tasks, away, range, today }) {
+function Timeline({ tasks, away, range, today }) {
   const width = range.days * DAY_PX
-  const shown = lanes(areas, tasks, range)
+  const markers = timelineMarkers(tasks, range).map((marker) => ({
+    ...marker,
+    x: dayX(marker.day, range) + DAY_PX / 2,
+  }))
+  const labels = stackLabels(
+    markers.map((marker) => ({ id: marker.id, x: marker.x, width: estimateWidth(marker.label) })),
+    { rows: ROW_TOP.length, trackWidth: width },
+  )
+  const labelFor = (id) => labels.find((label) => label.id === id)
   const bands = awayBands(away, range)
 
   return (
-    <Card className="gap-3 py-3" role="region" aria-label="Timeline">
+    <Card className="gap-2 py-3" role="region" aria-label="Fixed dates and deadlines">
       <CardHeader>
-        <CardTitle>Timeline</CardTitle>
+        <CardTitle>Fixed dates and deadlines</CardTitle>
       </CardHeader>
       <CardContent>
-        {shown.length === 0 ? (
-          <p className="empty">
-            Nothing dated yet. Give an Area start and end days, or give its tasks deadlines.
-          </p>
-        ) : (
-          // Wide content scrolls sideways inside this box, never the page.
-          <div className="timeline-scroll">
-            <div className="timeline" style={{ '--track-width': `${width}px` }}>
-              {/* Month names and week ticks along the top. */}
-              <div className="lane timeline-head" aria-hidden="true">
-                <span className="lane-name" />
-                <div className="lane-track" style={{ width: width }}>
-                  {weekStarts(range).map((day) => (
-                    <span key={day} className="week-tick" style={{ left: dayX(day, range) }} />
-                  ))}
-                  {monthStarts(range).map((day) => (
-                    <span key={day} className="month-tick" style={{ left: dayX(day, range) }}>
-                      {monthName(day)}
-                    </span>
-                  ))}
-                </div>
-              </div>
+        {/* Wide content scrolls sideways inside this box, never the page. */}
+        <div className="scroll-x">
+          <div className="tl" style={{ width: width }}>
+            {monthStarts(range).map((day) => (
+              <span key={day} className="tl-month" style={{ left: dayX(day, range) }}>
+                {monthName(day)}
+              </span>
+            ))}
+            {weekStarts(range).map((day) => (
+              <span key={day} className="tl-week" style={{ left: dayX(day, range), top: AXIS_Y - 3 }} aria-hidden="true" />
+            ))}
+            <span className="tl-axis" style={{ top: AXIS_Y }} aria-hidden="true" />
 
-              <div className="timeline-lanes" role="list">
-                {shown.map((lane) => (
-                  <Lane key={lane.area.id} lane={lane} range={range} width={width} />
-                ))}
+            {bands.map((band) => (
+              <span key={band.id} className="tl-away" style={{ left: band.x, width: band.width, top: AXIS_Y - 6 }} title={`Away · ${band.title}`} />
+            ))}
 
-                {/* Away blocks and today, drawn once across every lane. */}
-                <div className="timeline-overlay" style={{ width: width }} aria-hidden="true">
-                  {bands.map((band) => (
-                    <span
-                      key={band.id}
-                      className="away-band"
-                      style={{ left: band.x, width: band.width }}
-                      title={`Away · ${band.title}`}
-                    />
-                  ))}
-                  {inRange(today, range) && (
-                    <span className="today-line" style={{ left: dayX(today, range) + DAY_PX / 2 }} />
+            {inRange(today, range) && (
+              <span className="tl-today" style={{ left: dayX(today, range) + DAY_PX / 2 }} aria-hidden="true" />
+            )}
+
+            {markers.map((marker) => {
+              const label = labelFor(marker.id)
+              const spoken = `${marker.label}, ${formatShortDay(marker.day)}`
+              const above = label.row >= 0 && label.row < 2
+              // The stalk runs from the line to the label's row.
+              const labelTop = label.row >= 0 ? ROW_TOP[label.row] : AXIS_Y
+              const stalkTop = above ? labelTop + 8 : AXIS_Y
+              const stalkHeight = Math.abs((above ? AXIS_Y : labelTop + 8) - stalkTop)
+              return (
+                <span key={marker.id}>
+                  <span
+                    className={`tl-mark tl-${marker.kind}`}
+                    style={{ left: marker.x - 4, top: AXIS_Y - 4 }}
+                    role="img"
+                    aria-label={spoken}
+                    title={spoken}
+                  />
+                  {label.side !== 'hidden' && (
+                    <>
+                      <span className="tl-stalk" style={{ left: marker.x, top: stalkTop, height: stalkHeight }} aria-hidden="true" />
+                      <span className="tl-label" style={{ left: label.left, top: labelTop, width: label.width }} aria-hidden="true">
+                        {marker.label}
+                      </span>
+                    </>
                   )}
-                </div>
-              </div>
-            </div>
+                </span>
+              )
+            })}
           </div>
-        )}
-        {bands.length > 0 && (
-          <p className="caption">
-            Hatched: away ({bands.map((band) => band.title).join(', ')}).
-          </p>
-        )}
+        </div>
+        {markers.length === 0 && <p className="empty">No one-off dates or deadlines in this quarter yet.</p>}
+        <p className="meta">
+          Filled: one-off fixed events · Hollow: deadlines
+          {bands.length > 0 && ` · Hatched: away (${bands.map((band) => band.title).join(', ')})`}
+        </p>
       </CardContent>
     </Card>
   )
 }
 
-function OutcomeRow({ row, onSaveOutcome }) {
-  const [editing, setEditing] = useState(false)
-  const [text, setText] = useState(row.area.outcome ?? '')
-  const behind = row.budget > 0 && row.tracked / row.budget < 0.5
-
-  return (
-    <li className="outcome">
-      <span className="dot" style={{ backgroundColor: getCategory(row.area.categoryId).hex }} />
-      <span className="outcome-text">
-        <span className="outcome-name">{row.area.name}</span>
-        {editing ? (
-          <form
-            className="outcome-form"
-            onSubmit={(event) => {
-              event.preventDefault()
-              onSaveOutcome(row.area.id, text.trim())
-              setEditing(false)
-            }}
-          >
-            <Input
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              placeholder="What will be true at the end of the quarter?"
-              aria-label={`Outcome for ${row.area.name}`}
-              autoFocus
-            />
-            <Button type="submit" size="sm">
-              Save
-            </Button>
-          </form>
-        ) : row.area.outcome ? (
-          <span>{row.area.outcome}</span>
-        ) : (
-          <span className="muted-text">No outcome yet. What will be true by the end?</span>
-        )}
-        <span className={behind ? 'task-when clash-note' : 'task-when'}>
-          {formatHours(row.tracked)} / {row.budget}h tracked
-        </span>
-      </span>
-      {!editing && (
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => {
-            // Start from the outcome as it is now.
-            setText(row.area.outcome ?? '')
-            setEditing(true)
-          }}
-          aria-label={`Edit the outcome for ${row.area.name}`}
-        >
-          <PencilIcon />
-        </Button>
-      )}
-    </li>
-  )
-}
-
-function Outcomes({ areas, entries, range, onSaveOutcome }) {
+function Outcomes({ areas, entries, range, onEditArea }) {
   const rows = outcomeRows(areas, entries, range)
 
   return (
-    <Card className="side-card gap-3 py-3" role="region" aria-label="Outcomes">
+    <Card className="gap-2 py-3" role="region" aria-label="Outcomes">
       <CardHeader>
-        <CardTitle>Outcomes</CardTitle>
+        <CardTitle>One outcome per active Area</CardTitle>
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (
-          <p className="empty">No active Areas. Move one to Active in Triage.</p>
+          <p className="empty">No active Areas. Move one up from Maintain.</p>
         ) : (
-          <ul className="template-list">
-            {rows.map((row) => (
-              <OutcomeRow key={row.area.id} row={row} onSaveOutcome={onSaveOutcome} />
-            ))}
+          <ul className="item-list">
+            {rows.map((row) => {
+              const behind = row.budget > 0 && row.tracked / row.budget < 0.5
+              return (
+                <li key={row.area.id} className="item">
+                  <span className="dot" style={{ backgroundColor: areaColor(row.area) }} />
+                  <span className="item-text">
+                    <span>{row.area.name}</span>
+                    <span className="meta">{row.area.outcome || 'No outcome yet. What would make this quarter a win?'}</span>
+                  </span>
+                  <span className={behind ? 'meta num clash-note' : 'meta num'}>
+                    {formatHours(row.tracked)} / {row.budget}h
+                  </span>
+                  <Button variant="ghost" size="icon" onClick={() => onEditArea(row.area.id)} aria-label={`Edit ${row.area.name}`}>
+                    <PencilIcon />
+                  </Button>
+                </li>
+              )
+            })}
           </ul>
         )}
       </CardContent>
@@ -301,53 +207,22 @@ function Outcomes({ areas, entries, range, onSaveOutcome }) {
   )
 }
 
-function QuarterView({
-  quarterDay,
-  today,
-  tasks,
-  areas,
-  entries,
-  away,
-  settings,
-  onShiftQuarter,
-  onThisQuarter,
-  onChangeArea,
-}) {
+function QuarterView({ quarterDay, today, tasks, areas, entries, away, settings, onShiftQuarter, onThisQuarter, onChangeArea, onEditArea }) {
   const range = quarterRange(quarterDay)
-  const months = monthStarts(range)
+  const last = addDays(range.end, -1)
 
   return (
-    <section className="quarter-view" aria-label="Quarter">
-      <div className="view-head">
-        <div className="view-title">
-          <h2 className="headline">{quarterHeadline(areas, settings.activeAreaLimit)}</h2>
-          <p className="subline">
-            {monthName(months[0])} – {monthName(months[2], true)}
-          </p>
-        </div>
-        <div className="view-nav">
-          <Button variant="outline" size="icon" onClick={() => onShiftQuarter(-1)} aria-label="Previous three months">
-            <ChevronLeftIcon />
-          </Button>
-          <Button variant="outline" size="icon" onClick={() => onShiftQuarter(1)} aria-label="Next three months">
-            <ChevronRightIcon />
-          </Button>
-          <Button variant="outline" onClick={onThisQuarter} aria-label="Go to this quarter">
-            From this month
-          </Button>
-        </div>
-      </div>
+    <section className="view" aria-label="Quarter">
+      <ViewHead
+        title={quarterHeadline(areas, settings.activeAreaLimit)}
+        sub={`${monthName(range.start)} – ${monthName(last, true)} · tap an Area to move it between active, maintain and paused`}
+      >
+        <NavButtons unit="quarter" todayName="Go to this quarter" onShift={onShiftQuarter} onToday={onThisQuarter} />
+      </ViewHead>
 
-      <div className="quarter-layout">
-        <Triage areas={areas} onCycle={(id, status) => onChangeArea(id, { status: status })} />
-        <Timeline areas={areas} tasks={tasks} away={away} range={range} today={today} />
-        <Outcomes
-          areas={areas}
-          entries={entries}
-          range={range}
-          onSaveOutcome={(id, outcome) => onChangeArea(id, { outcome: outcome })}
-        />
-      </div>
+      <Triage areas={areas} onCycle={(id, status) => onChangeArea(id, { status: status })} />
+      <Timeline tasks={tasks} away={away} range={range} today={today} />
+      <Outcomes areas={areas} entries={entries} range={range} onEditArea={onEditArea} />
     </section>
   )
 }

@@ -344,3 +344,31 @@
 - [x] Every view works at 360px, with no page-level sideways scroll
 - [x] `npm run check` passes and CI is green
 - [ ] README and build log updated (done here), and `v3.0` tagged after this is merged
+
+
+## After v3.0: the Horizon layout
+
+**Date:** 2026-11-29
+
+**What I did**
+- Restructured every screen after the "Horizon planner" prototype, keeping Dagen's colours and font. Decisions are in `docs/horizon-spec.md` (and asked one by one, rather than guessed)
+- A rail of screens on the left (a tab row on top on a phone): Quarter · Month · Week · Day · Insights · Areas and settings, each with a note of where it is (W48, Nov), the legend, and where the planner is saved. Opens on the Week
+- The Now bar on every screen: pulse, what's running, a big clock, Stop / Resume / Log time, and + Add
+- One pop-up (`Editor.jsx`) for adding and editing, with Task · Event · Log time · Area tabs and Delete inside (Undo as before)
+- One Event form for a one-off fixed event, a weekly one (with Until; delete this one or the series) and time away. Weekly rules got a first day and an Until (`recurring.js`). New plain chores aren't offered; old ones keep working and can be stopped in Areas and settings
+- Week: a fullness bar, seven columns of blocks (scrolling sideways on a phone), Priorities and To place on the side
+- Day: the week strip and capacity bar stay; the category sections became a time-ordered schedule with Start / Log as planned, + Event, + Task, "Pull in a task", and the Time log beside it
+- Month: only the month's own days, labels, and the budgets card beside
+- Quarter: calendar quarters (Oct–Dec), triage cards, ONE timeline line of dates and deadlines with labels stacked above and below (`stackLabels`), outcomes
+- Insights: calendar quarters, tiles with the number first, time split by life area
+- Areas get a life area (Study, Career, Making, Life), guessed from their category. Colours reuse category colours; blocks and dots take their Area's life-area colour
+- Areas and settings as a screen: the Areas table, planning settings, account and Google Calendar, your data (with Start empty)
+- Rewrote the App tests for the new structure (92); README screenshots retaken
+
+**What broke and how I fixed it**
+- (fill in)
+- Tests failed on a Sunday: "tomorrow" is in next week's strip. The test helper now moves a week either way
+- The timeline's top row of labels ran into the month names; the rows moved down under them
+
+**Learned**
+- (fill in)

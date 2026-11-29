@@ -3,7 +3,8 @@
 
   It holds no state about the week: it draws what it's told and reports
   taps upwards. The selected day is filled in and today is underlined
-  (both in index.css). The arrows are shadcn/ui Buttons with icons.
+  (both in index.css). The arrows are shadcn/ui Buttons with icons. The
+  Today button lives in the Day screen's header since the Horizon layout.
 */
 
 import { useRef } from 'react'
@@ -19,7 +20,6 @@ function WeekStrip({
   monthLabel,
   onSelect,
   onShiftWeek,
-  onToday,
 }) {
   const touchStartX = useRef(0)
 
@@ -63,9 +63,6 @@ function WeekStrip({
           <ChevronRightIcon />
         </Button>
 
-        <Button variant="outline" onClick={onToday} aria-label="Go to today">
-          Today
-        </Button>
       </div>
 
       <div className="week-days">

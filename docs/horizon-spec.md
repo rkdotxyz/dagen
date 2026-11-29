@@ -411,3 +411,16 @@ Include:
 2. **Rollover:** a **morning prompt**, not automatic. Dagen asks "4 tasks didn't happen. Move them to To place?" and only moves them on a yes. `rollOver()` stays a pure function; Phase 12 calls it from the prompt instead of on open.
 3. **Busy calendars as fixed time:** **every** chosen busy calendar counts against capacity. No per-calendar switch.
 4. **Time entries in Google:** not asked yet. Keeping the spec's default (out of Google in v3.0), which is a non-goal anyway.
+
+### Layout after v3.0 (RK, 2026-11-29)
+
+Restructured after the "Horizon planner" prototype, keeping Dagen's colours and font. RK's answers:
+- Navigation: left rail on laptops, tab row on top on phones, horizon order, Areas and settings as its own tab.
+- Day: the prototype's schedule, plus the week strip and capacity bar. No category view.
+- Forms: one pop-up for add and edit, with Task · Event · Log time · Area tabs.
+- Events: one Event form (one-off, weekly with Until, time away). No new plain chores.
+- Quarter timeline: one line of dates and deadlines.
+- Insights and the Quarter screen: calendar quarters (Jan–Mar, Apr–Jun, …).
+- Life areas (Study, Career, Making, Life) on each Area, guessed from its category, reusing category colours; blocks and dots take their Area's life-area colour.
+- Week on phones: columns that scroll sideways. Keep the Priorities card.
+

@@ -7,6 +7,9 @@
 
   Import JSON reads pasted text and, only if it's a real Dagen export,
   replaces everything with it. App offers Undo for a few seconds after.
+
+  Start empty clears everything, after a second tap to make sure (and
+  with Undo too).
   The checking is in backup.js; this only draws and reports.
 */
 
@@ -15,12 +18,14 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { parseImport } from '../lib/backup.js'
 
-function DataSection({ getExport, onImport }) {
+function DataSection({ getExport, onImport, onClear }) {
   const [message, setMessage] = useState(null)
   // Shown when the clipboard can't be used: the text to copy by hand.
   const [manual, setManual] = useState(null)
   const [pasted, setPasted] = useState('')
   const [error, setError] = useState(null)
+  // The first tap on Start empty only asks.
+  const [clearing, setClearing] = useState(false)
 
   async function copy() {
     const text = getExport()
@@ -48,12 +53,23 @@ function DataSection({ getExport, onImport }) {
 
   return (
     <section aria-label="Data">
-      <h3 className="panel-subhead">Data</h3>
-
-      <div className="form-row">
+      <div className="item-actions">
         <Button variant="outline" onClick={copy}>
           Copy as JSON
         </Button>
+        {onClear && (
+          <Button
+            variant="outline"
+            className="text-destructive"
+            onClick={() => {
+              if (!clearing) return setClearing(true)
+              setClearing(false)
+              onClear()
+            }}
+          >
+            {clearing ? 'Tap again to clear everything' : 'Start empty'}
+          </Button>
+        )}
       </div>
       {message && (
         <p className="form-summary" role="status">
@@ -83,7 +99,7 @@ function DataSection({ getExport, onImport }) {
             {error}
           </p>
         )}
-        <div className="form-row">
+        <div className="item-actions">
           <Button variant="outline" onClick={importIt}>
             Import JSON
           </Button>

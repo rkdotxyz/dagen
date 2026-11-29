@@ -55,12 +55,49 @@ export const PUSHED_LIMIT = 3
 // The most priorities shown for a week. More than five isn't a priority.
 export const MAX_PRIORITIES = 5
 
-// The screens, in tab-bar order. "ready" turns a tab on as its phase
-// arrives; until then it's shown, switched off, as "coming soon".
+// The screens, in the order of the rail: from the widest horizon down to
+// the day, then the mirror (Insights) and the settings. "ready" turns a
+// tab on as its phase arrives.
 export const TABS = [
-  { id: 'day', name: 'Day', ready: true },
-  { id: 'week', name: 'Week', ready: true },
-  { id: 'month', name: 'Month', ready: true },
   { id: 'quarter', name: 'Quarter', ready: true },
+  { id: 'month', name: 'Month', ready: true },
+  { id: 'week', name: 'Week', ready: true },
+  { id: 'day', name: 'Day', ready: true },
   { id: 'insights', name: 'Insights', ready: true },
+  { id: 'areas', name: 'Areas and settings', ready: true },
 ]
+
+// The screen Dagen opens on when the address doesn't name one.
+export const DEFAULT_TAB = 'week'
+
+// ---- Life areas ----
+//
+// Every Area also belongs to one of four life areas. They're what the
+// legend shows, what colours an Area's tasks and dots, and how Insights
+// splits your time. Their colours are borrowed from the categories above,
+// so no new colours enter the app.
+const hexOf = (id) => CATEGORIES.find((category) => category.id === id).hex
+
+export const LIFE_AREAS = [
+  { id: 'study', name: 'Study', hex: hexOf('learning') },
+  { id: 'career', name: 'Career', hex: hexOf('personal') },
+  { id: 'making', name: 'Making', hex: hexOf('projects') },
+  { id: 'life', name: 'Life', hex: hexOf('chores') },
+]
+
+export function getLifeArea(id) {
+  return LIFE_AREAS.find((life) => life.id === id) ?? LIFE_AREAS[3]
+}
+
+// A first guess for an Area made before life areas existed, from its
+// category. You can change it in Areas and settings.
+const LIFE_BY_CATEGORY = {
+  classes: 'study',
+  learning: 'study',
+  projects: 'making',
+  personal: 'career',
+}
+
+export function lifeFromCategory(categoryId) {
+  return LIFE_BY_CATEGORY[categoryId] ?? 'life'
+}

@@ -1,6 +1,11 @@
 /*
   App.jsx — the main component of Dagen.
 
+  Since the Horizon layout: a rail of screens on the left (a row along
+  the top on a phone), the Now bar at the top of every screen, and one
+  pop-up (Editor.jsx) for adding and editing anything. App keeps all the
+  data and the rules for changing it; the screens only draw and report.
+
   App owns the tasks, which sections are folded, and which day you're
   looking at. Everything else is worked out from those three on every
   redraw: the week in the strip, the markers on it, the clashes, and the
@@ -32,41 +37,35 @@
 */
 
 import { useEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import AccountBar from './components/AccountBar.jsx'
-import AddPanel from './components/AddPanel.jsx'
-import AreasPanel from './components/AreasPanel.jsx'
-import CalendarBar from './components/CalendarBar.jsx'
-import CalendarPicker from './components/CalendarPicker.jsx'
-import CapacityBar from './components/CapacityBar.jsx'
-import CategorySection from './components/CategorySection.jsx'
-import RolloverPrompt from './components/RolloverPrompt.jsx'
-import TabBar from './components/TabBar.jsx'
-import TemplatePanel from './components/TemplatePanel.jsx'
-import ToPlaceSection from './components/ToPlaceSection.jsx'
-import LogTimeForm from './components/LogTimeForm.jsx'
-import NowBar from './components/NowBar.jsx'
-import TimeLog from './components/TimeLog.jsx'
-import Toast from './components/Toast.jsx'
-import Welcome from './components/Welcome.jsx'
-import WeekStrip from './components/WeekStrip.jsx'
+import DayView from './components/DayView.jsx'
+import Editor from './components/Editor.jsx'
 import InsightsView from './components/InsightsView.jsx'
 import MonthView from './components/MonthView.jsx'
+import NowBar from './components/NowBar.jsx'
 import QuarterView from './components/QuarterView.jsx'
+import Rail from './components/Rail.jsx'
+import RolloverPrompt from './components/RolloverPrompt.jsx'
+import SettingsView from './components/SettingsView.jsx'
+import Toast from './components/Toast.jsx'
 import WeekView from './components/WeekView.jsx'
-import { CATEGORIES, DEFAULT_CATEGORY_ID, TABS, getCategory } from './config.js'
-import { createArea, removeArea, updateArea } from './lib/areas.js'
+import Welcome from './components/Welcome.jsx'
+import { DEFAULT_CATEGORY_ID, DEFAULT_TAB, TABS } from './config.js'
+import { activeCount, createArea, isInUse, removeArea, updateArea } from './lib/areas.js'
 import { toBusyBlocks } from './lib/busy.js'
 import { createBusyCache, uniqueEvents } from './lib/busyCache.js'
 import { describePlanner, exportPlanner } from './lib/backup.js'
 import { daySummary } from './lib/capacity.js'
 import { monthWeekStarts, shiftMonth } from './lib/month.js'
-import { dayHeadline, halved, placeOn, toPlaceList } from './lib/planning.js'
+import { halved, itemsOn, placeOn, toPlaceList } from './lib/planning.js'
+import { dropFutureCopies, eventRecord } from './lib/events.js'
+import { quarterRange } from './lib/quarter.js'
 import { rollOver, rolloverCandidates } from './lib/rollover.js'
 import { putBack } from './lib/undo.js'
 import {
   canLogAsPlanned,
+  elapsedSeconds,
   entriesOn,
+  entryMinutes,
   lastEntry,
   logAsPlanned,
   startTimer,
@@ -74,7 +73,7 @@ import {
   timerFor,
 } from './lib/timer.js'
 import { applyPlan, isEmptyPlan, planSync, signatureOf } from './lib/calendarSync.js'
-import { loadPlanner, savePlanner } from './lib/cloud.js'
+import { fromPlanner, loadPlanner, savePlanner } from './lib/cloud.js'
 import { conflictsById } from './lib/conflicts.js'
 import {
   createEvent,
@@ -89,11 +88,10 @@ import { missingTasks, previewChores, skipKey } from './lib/recurring.js'
 import { isConfigured, supabase } from './lib/supabase.js'
 import {
   addDays,
-  formatDay,
-  formatMonthLabel,
+  formatShortDay,
+  isoWeek,
   monthDays,
   startOfWeek,
-  toMinutes,
   toStart,
   todayISO,
   weekDays,
@@ -161,36 +159,17 @@ function fillDays(tasks, days, templates, skipped) {
 }
 
 // Which screen to open on: the address says (#week), otherwise the last
-// one you used, otherwise Day. Only screens that exist yet are accepted.
+// one you used, otherwise the Week screen. Only screens that exist yet are accepted.
 function initialTab() {
   const ready = (id) => TABS.some((tab) => tab.id === id && tab.ready)
   const fromHash = window.location.hash.replace('#', '')
   if (ready(fromHash)) return fromHash
   const saved = loadTab()
-  return ready(saved) ? saved : 'day'
+  return ready(saved) ? saved : DEFAULT_TAB
 }
 
 // How long the Undo toast stays.
 const TOAST_MS = 6000
-
-// Earliest first. Within a day, timed tasks come in clock order and
-// "any time" ones after them. Tasks with no day at all go last.
-function byTime(a, b) {
-  const firstDay = dayOf(a)
-  const secondDay = dayOf(b)
-  if (firstDay !== secondDay) {
-    if (firstDay === null) return 1
-    if (secondDay === null) return -1
-    return firstDay < secondDay ? -1 : 1
-  }
-
-  const firstTime = timeOf(a)
-  const secondTime = timeOf(b)
-  if (firstTime === secondTime) return 0
-  if (firstTime === null) return 1
-  if (secondTime === null) return -1
-  return toMinutes(firstTime) - toMinutes(secondTime)
-}
 
 // What the week strip shows under each day: how many tasks are still to
 // do, and whether any of them clash. { "2026-10-05": { count, hasConflict } }
@@ -242,14 +221,11 @@ function App() {
   const [rolloverAsked, setRolloverAsked] = useState(() => loadRolloverAsked())
   // The message at the bottom: { message, actionLabel?, onAction? } or null.
   const [toast, setToast] = useState(null)
-  // The Log time form: closed (null), adding ({}), or editing ({ entryId }).
-  const [logForm, setLogForm] = useState(null)
-  // The global "+ Add" form (Phase 17), opened by the button or N.
-  const [showAdd, setShowAdd] = useState(false)
+  // What the pop-up shows, or null when it's closed (see Editor.jsx).
+  const [form, setForm] = useState(null)
   // The recurring chore rules, and the "don't bring this one back" list.
   const [templates, setTemplates] = useState(() => loadTemplates())
   const [skipped, setSkipped] = useState(() => loadSkipped())
-  const [showTemplates, setShowTemplates] = useState(false)
   // Who's signed in, or null. Supabase calls this a session.
   const [session, setSession] = useState(null)
   const [syncing, setSyncing] = useState(false)
@@ -262,7 +238,6 @@ function App() {
   const [busy, setBusy] = useState([])
   const [calendars, setCalendars] = useState([])
   const [busyCalendars, setBusyCalendars] = useState(() => loadBusyCalendars())
-  const [showCalendars, setShowCalendars] = useState(false)
   // Phase 11: the things you're involved in, and the planner's settings.
   // Entries, the timer and away blocks have no screens yet (Phases 13
   // and 15), but they're loaded and saved already, so nothing written by
@@ -272,7 +247,6 @@ function App() {
   const [entries, setEntries] = useState(() => loadEntries())
   const [activeTimer, setActiveTimer] = useState(() => loadTimer())
   const [away, setAway] = useState(() => loadAway())
-  const [showAreas, setShowAreas] = useState(false)
   // Busy events, kept per calendar and week for as long as the app is
   // open. useRef keeps the same cache across redraws without causing any.
   const busyCache = useRef(null)
@@ -352,7 +326,8 @@ function App() {
       if (typing) return
 
       event.preventDefault()
-      setShowAdd(true)
+      // Not while the pop-up is already open.
+      setForm((current) => current ?? { kind: 'task', day: '' })
     }
 
     window.addEventListener('keydown', handleKey)
@@ -620,31 +595,37 @@ function App() {
     }
   }, [calendarToken, busyCalendars, dayWeek, shownWeek, monthWeeks, busyRefresh])
 
-  // A new task gets every Phase 11 field. The details come last, so
-  // anything the form chose (including a category set by an Area) wins.
-  // withDay keeps day in step with start.
-  function addTask(categoryId, details) {
-    setTasks([
-      ...tasks,
-      withDay({
-        ...TASK_DEFAULTS,
-        id: makeId(),
-        categoryId: categoryId,
-        status: 'todo',
+  // ---- Tasks ----
+
+  // Saves the task form: a new task gets every field (TASK_DEFAULTS), an
+  // edit changes only what the form sends. withDay keeps day and start in
+  // step. Ticking "Done" in the form notes the moment, as the tick does.
+  function saveTask(details, id) {
+    if (id) {
+      const before = tasks.find((task) => task.id === id)
+      const doneChanged = details.status && details.status !== before.status
+      updateTask(id, {
         ...details,
-      }),
-    ])
+        ...(doneChanged ? { doneAt: details.status === 'done' ? toStart() : null } : {}),
+      })
+    } else {
+      setTasks([
+        ...tasks,
+        withDay({ ...TASK_DEFAULTS, id: makeId(), status: 'todo', ...details }),
+      ])
+    }
+    setForm(null)
   }
 
   // Changes some fields of one task and leaves the rest alone.
   function updateTask(id, changes) {
-    setTasks(
-      tasks.map((task) => (task.id === id ? withDay({ ...task, ...changes }) : task)),
+    setTasks((current) =>
+      current.map((task) => (task.id === id ? withDay({ ...task, ...changes }) : task)),
     )
   }
 
-  // Ticking notes the moment (doneAt), which the Insights screen will use
-  // later. Unticking clears it again.
+  // Ticking notes the moment (doneAt), which Insights uses. Unticking
+  // clears it again.
   function toggleTask(id) {
     const isDone = tasks.find((task) => task.id === id).status === 'done'
     updateTask(id, {
@@ -671,14 +652,14 @@ function App() {
     if (index === -1) return
     const task = tasks[index]
 
-    // Deleting a chore means "not this time", not "stop the rule". Note
-    // the day so it isn't made again the next time you open that day.
-    // A chore copy you unplaced has no day, so there's nothing to note.
+    // Deleting a copy of a repeating thing means "not this day", not
+    // "stop the rule". Note the day so it isn't made again.
     const day = dayOf(task)
     const key = task.templateId && day ? skipKey(task.templateId, day) : null
     if (key) setSkipped([...skipped, key])
 
     setTasks(tasks.filter((item) => item.id !== id))
+    setForm(null)
 
     // Undo puts the task back where it was, and forgets the "skip".
     offerUndo(`Deleted ${task.title}.`, () => {
@@ -687,35 +668,96 @@ function App() {
     })
   }
 
-  // Moving to another day is the moment its chores are filled in. The
-  // three ways of moving (tapping a day, the arrows, Today) all come here.
+  // Moving to another day is the moment its chores are filled in.
   function goToDay(day) {
     setSelectedDay(day)
     setTasks((current) => fillChores(current, day, templates, skipped))
   }
 
-  function addTemplate(details) {
-    const template = { id: makeId(), ...details }
-    setTemplates([...templates, template])
-    // So a new chore shows up straight away, not only tomorrow.
-    setTasks((current) =>
-      fillChores(current, selectedDay, [...templates, template], skipped),
-    )
+  // ---- Events (one form for fixed events, weekly ones and time away) ----
+
+  // Saves the Event form (lib/events.js turns its values into a record).
+  // If an edit changes the KIND (a one-off made weekly, say), the old
+  // record goes and a new one of the right kind takes its place.
+  function saveEvent(values, target) {
+    const area = areas.find((item) => item.id === values.areaId) ?? null
+    const { kind, record } = eventRecord(values, area)
+    const sameKind =
+      (target?.type === 'task' && kind === 'oneoff') ||
+      (target?.type === 'rule' && kind === 'weekly') ||
+      (target?.type === 'away' && kind === 'away')
+
+    let nextTasks = tasks
+    let nextTemplates = templates
+    let nextAway = away
+
+    // Take the old record out when the kind changed.
+    if (target && !sameKind) {
+      if (target.type === 'task') nextTasks = nextTasks.filter((task) => task.id !== target.id)
+      if (target.type === 'rule') {
+        nextTemplates = nextTemplates.filter((rule) => rule.id !== target.id)
+        nextTasks = dropFutureCopies(nextTasks, target.id, today)
+      }
+      if (target.type === 'away') nextAway = nextAway.filter((block) => block.id !== target.id)
+    }
+
+    if (kind === 'oneoff') {
+      nextTasks =
+        target && sameKind
+          ? nextTasks.map((task) => (task.id === target.id ? withDay({ ...task, ...record }) : task))
+          : [...nextTasks, withDay({ ...TASK_DEFAULTS, id: makeId(), status: 'todo', ...record })]
+    }
+
+    if (kind === 'weekly') {
+      if (target && sameKind) {
+        nextTemplates = nextTemplates.map((rule) => (rule.id === target.id ? { ...rule, ...record } : rule))
+        // Copies from today on are made again to match the changed rule.
+        nextTasks = dropFutureCopies(nextTasks, target.id, today)
+      } else {
+        nextTemplates = [...nextTemplates, { id: makeId(), ...record }]
+      }
+    }
+
+    if (kind === 'away') {
+      nextAway =
+        target && sameKind
+          ? nextAway.map((block) => (block.id === target.id ? { ...block, ...record } : block))
+          : [...nextAway, { id: `w_${makeId()}`, ...record }]
+    }
+
+    setTemplates(nextTemplates)
+    setAway(nextAway)
+    // Fill in the days on screen, so a new weekly event shows at once.
+    const onScreen = tab === 'day' ? [selectedDay] : weekDays(tab === 'week' ? weekDay : selectedDay)
+    setTasks(fillDays(nextTasks, onScreen, nextTemplates, skipped))
+    setForm(null)
   }
 
-  // Deleting a rule stops future copies. The ones already on your days
-  // stay: they're ordinary tasks now, and some may be done already.
-  function deleteTemplate(id) {
-    const index = templates.findIndex((template) => template.id === id)
+  // "Delete series": the rule goes, with its undone copies from today on.
+  function deleteRule(id) {
+    const index = templates.findIndex((rule) => rule.id === id)
     if (index === -1) return
-    const template = templates[index]
+    const rule = templates[index]
+    const beforeTasks = tasks
     setTemplates(templates.filter((item) => item.id !== id))
-    offerUndo(`Deleted the ${template.title} rule.`, () =>
-      setTemplates((current) => putBack(current, template, index)),
-    )
+    setTasks(dropFutureCopies(tasks, id, today))
+    setForm(null)
+    offerUndo(`Deleted the ${rule.title} series.`, () => {
+      setTemplates((current) => putBack(current, rule, index))
+      setTasks(beforeTasks)
+    })
   }
 
-  // ---- Planning (Phase 12) ----
+  function deleteAway(id) {
+    const index = away.findIndex((item) => item.id === id)
+    if (index === -1) return
+    const block = away[index]
+    setAway(away.filter((item) => item.id !== id))
+    setForm(null)
+    offerUndo(`Deleted ${block.title}.`, () => setAway((current) => putBack(current, block, index)))
+  }
+
+  // ---- Planning ----
 
   function changeTab(next) {
     setTab(next)
@@ -724,8 +766,9 @@ function App() {
     window.location.hash = next
   }
 
-  // "Place on…" and dropping a task on a day. A task that had a time keeps
-  // it on the new day; one without goes in as "any time".
+  // "Place on…", "Pull in a task" and dropping a task on a day. A task
+  // that had a time keeps it on the new day; one without goes in as
+  // "any time".
   function placeTask(id, day) {
     const task = tasks.find((item) => item.id === id)
     if (!task) return
@@ -751,7 +794,42 @@ function App() {
     offerUndo(`Dropped ${task.title}.`, () => setTasks((current) => putBack(current, task, index)))
   }
 
-  // ---- The timer (Phase 13) ----
+  // The answer to the morning question. Either way, it's not asked again
+  // today.
+  function answerRollover(move) {
+    if (move) setTasks((current) => rollOver(current, today))
+    setRolloverAsked(today)
+    saveRolloverAsked(today)
+  }
+
+  // From another screen: open that day on the Day screen.
+  function openDay(day) {
+    goToDay(day)
+    changeTab('day')
+  }
+
+  // ---- The pop-up ----
+
+  function openForm(next) {
+    setForm(next)
+  }
+
+  // Which form a click on a block opens. A fixed one-off opens the Event
+  // form; a copy of a weekly event opens its series; anything else is a
+  // task. Busy events from your calendars can't be edited here.
+  function editItem(item, day) {
+    if (item.external) return
+    if (item.templateId) {
+      const rule = templates.find((template) => template.id === item.templateId)
+      if (rule?.fixed) {
+        return openForm({ kind: 'event', target: { type: 'rule', id: rule.id, day: dayOf(item) ?? day, taskId: item.id } })
+      }
+    }
+    if (item.fixed) return openForm({ kind: 'event', target: { type: 'task', id: item.id } })
+    openForm({ kind: 'task', target: { type: 'task', id: item.id } })
+  }
+
+  // ---- The timer ----
 
   // Every timer change goes through here: keep the new timer and entries,
   // and say so when a too-short run was thrown away.
@@ -783,11 +861,9 @@ function App() {
   }
 
   // Saves the Log time form: a new entry, or changes to one.
-  function saveEntry(details) {
+  function saveEntry(details, id) {
     const area = areas.find((item) => item.id === details.areaId) ?? null
-    const editing = logForm?.entryId
-      ? entries.find((entry) => entry.id === logForm.entryId)
-      : null
+    const editing = id ? entries.find((entry) => entry.id === id) : null
 
     const entry = {
       id: editing?.id ?? `e_${makeId()}`,
@@ -802,12 +878,8 @@ function App() {
       source: editing?.source ?? 'manual',
     }
 
-    setEntries(
-      editing
-        ? entries.map((item) => (item.id === editing.id ? entry : item))
-        : [...entries, entry],
-    )
-    setLogForm(null)
+    setEntries(editing ? entries.map((item) => (item.id === editing.id ? entry : item)) : [...entries, entry])
+    setForm(null)
   }
 
   // Deleting an entry, with a few seconds to change your mind.
@@ -816,62 +888,60 @@ function App() {
     if (index === -1) return
     const entry = entries[index]
     setEntries(entries.filter((item) => item.id !== id))
-    offerUndo(`Deleted ${entry.label}.`, () =>
-      setEntries((current) => putBack(current, entry, index)),
-    )
+    setForm(null)
+    offerUndo(`Deleted ${entry.label}.`, () => setEntries((current) => putBack(current, entry, index)))
   }
 
-  // What every task row needs to know about the timer.
+  // What every block needs to know about the timer.
   const timerActions = {
     runningTaskId: activeTimer?.taskId ?? null,
     onStart: startTask,
+    onStop: stopRunning,
     canLogAsPlanned: (task) => canLogAsPlanned(task, entries),
     onLogAsPlanned: logTaskAsPlanned,
   }
 
-  // The answer to the morning question. Either way, it's not asked again
-  // today.
-  function answerRollover(move) {
-    if (move) setTasks((current) => rollOver(current, today))
-    setRolloverAsked(today)
-    saveRolloverAsked(today)
-  }
-
-  // From the Week screen: open that day on the Day screen.
-  function openDay(day) {
-    goToDay(day)
-    changeTab('day')
-  }
-
   // ---- Areas ----
 
-  function addArea(details) {
-    setAreas([...areas, createArea(details, `a_${makeId()}`)])
+  function saveArea(details, id) {
+    setAreas(id ? updateArea(areas, id, details) : [...areas, createArea(details, `a_${makeId()}`)])
+    setForm(null)
   }
 
   function changeArea(id, changes) {
     setAreas(updateArea(areas, id, changes))
   }
 
-  // ---- Away blocks (Phase 15) ----
-
-  function addAway(details) {
-    setAway([...away, { id: `w_${makeId()}`, ...details }])
-  }
-
-  function changeAway(id, changes) {
-    setAway(away.map((block) => (block.id === id ? { ...block, ...changes } : block)))
-  }
-
-  function deleteAway(id) {
-    const index = away.findIndex((item) => item.id === id)
+  // Archives an Area that's in use, deletes one that isn't (areas.js).
+  function deleteArea(id) {
+    const index = areas.findIndex((area) => area.id === id)
     if (index === -1) return
-    const block = away[index]
-    setAway(away.filter((item) => item.id !== id))
-    offerUndo(`Deleted ${block.title}.`, () => setAway((current) => putBack(current, block, index)))
+    const area = areas[index]
+    const next = removeArea(areas, id, tasks, entries)
+    const archived = next.length === areas.length
+
+    setAreas(next)
+    setForm(null)
+    offerUndo(archived ? `Archived ${area.name}.` : `Deleted ${area.name}.`, () =>
+      // Put back exactly as it was: un-archived, or returned to the list.
+      setAreas((current) =>
+        current.some((item) => item.id === id)
+          ? current.map((item) => (item.id === id ? area : item))
+          : putBack(current, area, index),
+      ),
+    )
   }
 
-  // ---- Data (Phase 17) ----
+  // Old plain chores (Areas and settings): stop one.
+  function deleteChoreRule(id) {
+    const index = templates.findIndex((template) => template.id === id)
+    if (index === -1) return
+    const rule = templates[index]
+    setTemplates(templates.filter((item) => item.id !== id))
+    offerUndo(`Deleted the ${rule.title} rule.`, () => setTemplates((current) => putBack(current, rule, index)))
+  }
+
+  // ---- Data ----
 
   // Everything that makes up the planner, as cloud.js saves it.
   function currentPlanner() {
@@ -908,367 +978,268 @@ function App() {
     offerUndo(`Imported ${describePlanner(planner)}.`, () => setPlanner(before))
   }
 
-  // Archives an Area that's in use, deletes one that isn't (areas.js).
-  function deleteArea(id) {
-    const index = areas.findIndex((area) => area.id === id)
-    if (index === -1) return
-    const area = areas[index]
-    const next = removeArea(areas, id, tasks, entries)
-    const archived = next.length === areas.length
-
-    setAreas(next)
-    offerUndo(archived ? `Archived ${area.name}.` : `Deleted ${area.name}.`, () =>
-      // Put back exactly as it was: un-archived, or returned to the list.
-      setAreas((current) =>
-        current.some((item) => item.id === id)
-          ? current.map((item) => (item.id === id ? area : item))
-          : putBack(current, area, index),
-      ),
-    )
+  // "Start empty": everything goes, with an Undo.
+  function clearPlanner() {
+    const before = currentPlanner()
+    setPlanner(fromPlanner({ settings: settings }))
+    offerUndo('Cleared. Start by adding your Areas.', () => setPlanner(before))
   }
 
-  function toggleCollapse(categoryId) {
-    setCollapsed(
-      collapsed.includes(categoryId)
-        ? collapsed.filter((id) => id !== categoryId)
-        : [...collapsed, categoryId],
-    )
-  }
+  // ---- What the screens show ----
 
   // Lectures and meetings are judged by the same overlap rule as tasks:
   // they're simply added to the list handed to it.
   const conflicts = conflictsById([...tasks, ...busy])
-  const days = weekDays(selectedDay)
-  const markers = dayMarkers(tasks, conflicts)
-
-  // Only the selected day's tasks reach the sections, earliest first.
-  // That includes the ones placed "any time" on it.
-  const dayTasks = [...tasks].filter((task) => dayOf(task) === selectedDay).sort(byTime)
-
-  // Tasks with no day yet, still to do, in the order to deal with them.
   const toPlace = toPlaceList(tasks)
+  const context = { tasks: tasks, busy: busy, settings: settings, away: away }
+  const selectedSummary = daySummary(selectedDay, context)
 
-  // The Day screen's capacity: fixed, planned and free hours.
-  const selectedSummary = daySummary(selectedDay, {
-    tasks: tasks,
-    busy: busy,
-    settings: settings,
-    away: away,
-  })
+  // The morning question: only when rollover is on, there's something to
+  // move, and it hasn't been answered today.
+  const rolloverCount =
+    settings.rolloverEnabled && rolloverAsked !== today ? rolloverCandidates(tasks, today).length : 0
 
   // Nothing at all yet: show the welcome card.
   const isEmptyPlanner =
     areas.length === 0 && tasks.length === 0 && templates.length === 0 && entries.length === 0
 
-  // The morning question: only when rollover is on, there's something to
-  // move, and it hasn't been answered today.
-  const rolloverCount =
-    settings.rolloverEnabled && rolloverAsked !== today
-      ? rolloverCandidates(tasks, today).length
-      : 0
+  // The small notes beside each tab in the rail: where each screen is.
+  const shortMonth = (day) => new Date(`${day}T12:00`).toLocaleDateString('en-GB', { month: 'short' })
+  const quarter = quarterRange(quarterDay)
+  const notes = {
+    quarter: `${shortMonth(quarter.start)}–${shortMonth(addDays(quarter.end, -1))}`,
+    month: shortMonth(monthDay),
+    week: `W${isoWeek(weekDay)}`,
+    day: formatShortDay(selectedDay).split(' ').slice(0, 2).join(' '),
+  }
+  const saved = !isConfigured || !session ? 'Saved on this device only' : syncing ? 'Saving…' : 'Saved to your account'
+
+  // The day's time entries, and how much was tracked (running timer too).
+  const dayEntries = entriesOn(selectedDay, entries)
+  const trackedToday =
+    dayEntries.reduce((sum, entry) => sum + entryMinutes(entry), 0) / 60 +
+    (activeTimer && toStart(new Date(activeTimer.startedAt)).slice(0, 10) === selectedDay
+      ? elapsedSeconds(activeTimer) / 3600
+      : 0)
+
+  const signIn = () =>
+    supabase.auth.signInWithOAuth({
+      provider: 'google',
+      // Come back to the page you're on, wherever it's running.
+      options: { redirectTo: window.location.origin },
+    })
 
   return (
-    // The Week screen needs more room than a phone column on a computer.
-    <main className={tab === 'day' ? 'app' : 'app wide'}>
-      <header className="app-header">
-        <h1>Dagen</h1>
-        {tab === 'day' && (
-          <p className="today">{formatDay(selectedDay, new Date(`${today}T12:00`))}</p>
+    <div className="shell">
+      <Rail tab={tab} notes={notes} saved={saved} onChange={changeTab} />
+
+      <main className="main">
+        {/* Sticky: what's running stays in view on every screen. */}
+        <NowBar
+          timer={activeTimer}
+          areas={areas}
+          last={lastEntry(entries)}
+          onStop={stopRunning}
+          onResume={resumeLast}
+          onLogTime={() => openForm({ kind: 'log', day: tab === 'day' ? selectedDay : today })}
+          onAdd={() => openForm({ kind: 'task', day: tab === 'day' ? selectedDay : '' })}
+        />
+
+        {rolloverCount > 0 && (
+          <RolloverPrompt count={rolloverCount} onMove={() => answerRollover(true)} onDismiss={() => answerRollover(false)} />
         )}
 
-        {/* The three buttons move together: on a narrow phone they wrap
-            onto a line of their own, rather than one at a time. */}
-        <div className="header-actions">
-        {/* Filled while its panel is open, outline when closed. */}
-        <Button
-          variant={showAdd ? 'default' : 'outline'}
-          onClick={() => setShowAdd(!showAdd)}
-          aria-expanded={showAdd}
-          aria-keyshortcuts="N"
-          title="Add a task (N)"
-        >
-          + Add
-        </Button>
-
-        <Button
-          variant={showAreas ? 'default' : 'outline'}
-          onClick={() => setShowAreas(!showAreas)}
-          aria-expanded={showAreas}
-        >
-          Areas
-        </Button>
-
-        <Button
-          variant={showTemplates ? 'default' : 'outline'}
-          onClick={() => setShowTemplates(!showTemplates)}
-          aria-expanded={showTemplates}
-        >
-          Repeats
-        </Button>
-        </div>
-      </header>
-
-      {/* Sticky: what's running stays in view on every screen. */}
-      <NowBar
-        timer={activeTimer}
-        last={lastEntry(entries)}
-        onStop={stopRunning}
-        onResume={resumeLast}
-        onLogTime={() => setLogForm({})}
-      />
-
-      {showAdd && (
-        <AddPanel
-          areas={areas}
-          tasks={[...tasks, ...busy]}
-          defaultDay={tab === 'day' ? selectedDay : today}
-          onAdd={addTask}
-          onClose={() => setShowAdd(false)}
-        />
-      )}
-
-      {logForm && (
-        <LogTimeForm
-          // A new key for each entry, so the form starts fresh each time.
-          key={logForm.entryId ?? 'new'}
-          entry={entries.find((entry) => entry.id === logForm.entryId) ?? null}
-          areas={areas}
-          defaultDay={tab === 'day' ? selectedDay : today}
-          onSave={saveEntry}
-          onCancel={() => setLogForm(null)}
-        />
-      )}
-
-      <AccountBar
-        isConfigured={isConfigured}
-        session={session}
-        syncing={syncing}
-        onSignIn={() =>
-          supabase.auth.signInWithOAuth({
-            provider: 'google',
-            // Come back to the page you're on, wherever it's running.
-            options: { redirectTo: window.location.origin },
-          })
-        }
-        onSignOut={() => supabase.auth.signOut()}
-      />
-
-      <CalendarBar
-        session={session}
-        token={calendarToken}
-        failures={failures}
-        sending={sending}
-        onChooseCalendars={() => setShowCalendars(!showCalendars)}
-        onConnect={() =>
-          supabase.auth.signInWithOAuth({
-            provider: 'google',
-            options: {
-              scopes: CALENDAR_SCOPES,
-              // Ask Google to show the permission screen even if you've
-              // approved before, so connecting always actually connects.
-              queryParams: { access_type: 'offline', prompt: 'consent' },
-              redirectTo: window.location.origin,
-            },
-          })
-        }
-      />
-
-      {showCalendars && (
-        <CalendarPicker
-          calendars={calendars}
-          chosen={busyCalendars}
-          onToggle={(id) =>
-            setBusyCalendars(
-              busyCalendars.includes(id)
-                ? busyCalendars.filter((item) => item !== id)
-                : [...busyCalendars, id],
-            )
-          }
-        />
-      )}
-
-      {showAreas && (
-        <AreasPanel
-          areas={areas}
-          tasks={tasks}
-          entries={entries}
-          settings={settings}
-          onAdd={addArea}
-          onUpdate={changeArea}
-          onRemove={deleteArea}
-          onChangeSettings={setSettings}
-          away={away}
-          onAddAway={addAway}
-          onChangeAway={changeAway}
-          onDeleteAway={deleteAway}
-          getExport={() => exportPlanner(currentPlanner())}
-          onImport={importPlanner}
-        />
-      )}
-
-      {showTemplates && (
-        <TemplatePanel
-          templates={templates}
-          areas={areas}
-          onAdd={addTemplate}
-          onDelete={deleteTemplate}
-        />
-      )}
-
-      {rolloverCount > 0 && (
-        <RolloverPrompt
-          count={rolloverCount}
-          onMove={() => answerRollover(true)}
-          onDismiss={() => answerRollover(false)}
-        />
-      )}
-
-      <TabBar tab={tab} onChange={changeTab} />
-
-      {/* A brand-new planner starts here rather than with empty sections. */}
-      {tab === 'day' && isEmptyPlanner && !showAreas && (
-        <Welcome onAddAreas={() => setShowAreas(true)} onAddTask={() => setShowAdd(true)} />
-      )}
-
-      {tab === 'day' && (
-        <>
-          <WeekStrip
-            days={days}
-            selectedDay={selectedDay}
-            today={today}
-            markers={markers}
-            monthLabel={formatMonthLabel(days)}
-            onSelect={goToDay}
-            // Moving a week keeps the same weekday: Wednesday to Wednesday.
-            onShiftWeek={(amount) => goToDay(addDays(selectedDay, amount * 7))}
-            onToday={() => goToDay(today)}
+        {/* A brand-new planner starts here rather than with empty screens. */}
+        {isEmptyPlanner && tab !== 'areas' && (
+          <Welcome
+            onAddAreas={() => openForm({ kind: 'area' })}
+            onAddTask={() => openForm({ kind: 'task', day: '' })}
           />
+        )}
 
-          {/* The finding first: "Friday · 3h free", or by how much it's over. */}
-          <h2 className="headline">{dayHeadline(selectedSummary)}</h2>
-          <CapacityBar summary={selectedSummary} />
-
-          {CATEGORIES.map((category) => (
-            <CategorySection
-              key={category.id}
-              category={category}
-              areas={areas}
-              tasks={dayTasks.filter((task) => task.categoryId === category.id)}
-              allTasks={[...tasks, ...busy]}
-              conflicts={conflicts}
-              selectedDay={selectedDay}
-              isCollapsed={collapsed.includes(category.id)}
-              onToggleCollapse={toggleCollapse}
-              onAdd={addTask}
-              onUpdateTask={updateTask}
-              onToggleTask={toggleTask}
-              onDeleteTask={deleteTask}
-              timer={timerActions}
-            />
-          ))}
-
-          <TimeLog
-            entries={entriesOn(selectedDay, entries)}
-            areas={areas}
-            onAdd={() => setLogForm({})}
-            onEdit={(entryId) => setLogForm({ entryId: entryId })}
-            onDelete={deleteEntry}
-          />
-
-          <ToPlaceSection
-            tasks={toPlace}
-            areas={areas}
-            allTasks={tasks}
+        {tab === 'quarter' && (
+          <QuarterView
+            quarterDay={quarterDay}
             today={today}
+            tasks={tasks}
+            areas={areas}
+            entries={entries}
+            away={away}
+            settings={settings}
+            onShiftQuarter={(amount) => setQuarterDay(shiftMonth(quarterRange(quarterDay).start, amount * 3))}
+            onThisQuarter={() => setQuarterDay(today)}
+            onChangeArea={changeArea}
+            onEditArea={(id) => openForm({ kind: 'area', target: { type: 'area', id: id } })}
+          />
+        )}
+
+        {tab === 'month' && (
+          <MonthView
+            monthDay={monthDay}
+            today={today}
+            // Real tasks plus previews of the month's weekly chores and
+            // lectures, so their hours count without being saved.
+            tasks={[...tasks, ...previewChores(templates, monthDays(monthDay), tasks, skipped)]}
+            busy={busy}
+            areas={areas}
+            entries={entries}
+            settings={settings}
+            away={away}
+            onShiftMonth={(amount) => setMonthDay(shiftMonth(monthDay, amount))}
+            onThisMonth={() => setMonthDay(today)}
+            onOpenDay={openDay}
+            onChangeBudget={(id, hours) => changeArea(id, { monthlyBudgetHours: hours })}
+          />
+        )}
+
+        {tab === 'week' && (
+          <WeekView
+            weekDay={weekDay}
+            today={today}
+            tasks={tasks}
+            busy={busy}
+            areas={areas}
+            settings={settings}
+            away={away}
+            conflicts={conflicts}
+            toPlace={toPlace}
             timer={timerActions}
-            onUpdateTask={updateTask}
-            onToggleTask={toggleTask}
-            onDeleteTask={deleteTask}
+            onShiftWeek={(amount) => setWeekDay(addDays(weekDay, amount * 7))}
+            onThisWeek={() => setWeekDay(today)}
+            onOpenDay={openDay}
+            onEdit={(item) => editItem(item)}
+            onEditAway={(block) => openForm({ kind: 'event', target: { type: 'away', id: block.id } })}
+            onNewTask={() => openForm({ kind: 'task', day: '' })}
             onPlace={placeTask}
             onHalve={halveTask}
             onDrop={dropTask}
-            onDragStart={(event, task) => event.dataTransfer.setData('text/plain', task.id)}
-            onDropHere={unplaceTask}
+            onDropOnDay={placeTask}
+            onUnplace={unplaceTask}
           />
-        </>
-      )}
+        )}
 
-      {tab === 'week' && (
-        <WeekView
-          weekDay={weekDay}
-          today={today}
-          tasks={tasks}
-          busy={busy}
-          areas={areas}
-          settings={settings}
-          away={away}
-          conflicts={conflicts}
-          toPlace={toPlace}
-          timer={timerActions}
-          onShiftWeek={(amount) => setWeekDay(addDays(weekDay, amount * 7))}
-          onThisWeek={() => setWeekDay(today)}
-          onOpenDay={openDay}
-          onUpdateTask={updateTask}
-          onToggleTask={toggleTask}
-          onDeleteTask={deleteTask}
-          onPlace={placeTask}
-          onHalve={halveTask}
-          onDrop={dropTask}
-          onDropOnDay={placeTask}
-          onUnplace={unplaceTask}
+        {tab === 'day' && (
+          <DayView
+            day={selectedDay}
+            today={today}
+            items={itemsOn(selectedDay, tasks, busy)}
+            areas={areas}
+            templates={templates}
+            conflicts={conflicts}
+            summary={selectedSummary}
+            markers={dayMarkers(tasks, conflicts)}
+            entries={dayEntries}
+            trackedHours={trackedToday}
+            toPlace={toPlace}
+            timer={timerActions}
+            onSelectDay={goToDay}
+            onShiftDay={(amount) => goToDay(addDays(selectedDay, amount))}
+            onToday={() => goToDay(today)}
+            // Moving a week keeps the same weekday: Wednesday to Wednesday.
+            onShiftWeek={(amount) => goToDay(addDays(selectedDay, amount * 7))}
+            onEdit={(item) => editItem(item, selectedDay)}
+            onEditAway={(block) => openForm({ kind: 'event', target: { type: 'away', id: block.id } })}
+            onToggle={toggleTask}
+            onNew={(kind, day) => openForm({ kind: kind, day: day })}
+            onPullIn={placeTask}
+            onEditEntry={(id) => openForm({ kind: 'log', target: { type: 'entry', id: id } })}
+          />
+        )}
+
+        {tab === 'insights' && (
+          <InsightsView
+            period={insightsPeriod}
+            today={today}
+            tasks={tasks}
+            areas={areas}
+            entries={entries}
+            activeTimer={activeTimer}
+            onChangePeriod={setInsightsPeriod}
+          />
+        )}
+
+        {tab === 'areas' && (
+          <SettingsView
+            areas={areas}
+            tasks={tasks}
+            entries={entries}
+            templates={templates}
+            settings={settings}
+            activeCount={activeCount(areas)}
+            account={{
+              isConfigured: isConfigured,
+              session: session,
+              syncing: syncing,
+              onSignIn: signIn,
+              onSignOut: () => supabase.auth.signOut(),
+            }}
+            calendar={{
+              session: session,
+              token: calendarToken,
+              failures: failures,
+              sending: sending,
+              calendars: calendars,
+              chosen: busyCalendars,
+              onToggle: (id) =>
+                setBusyCalendars(
+                  busyCalendars.includes(id) ? busyCalendars.filter((item) => item !== id) : [...busyCalendars, id],
+                ),
+              onConnect: () =>
+                supabase.auth.signInWithOAuth({
+                  provider: 'google',
+                  options: {
+                    scopes: CALENDAR_SCOPES,
+                    // Ask Google to show the permission screen even if
+                    // you've approved before, so connecting always connects.
+                    queryParams: { access_type: 'offline', prompt: 'consent' },
+                    redirectTo: window.location.origin,
+                  },
+                }),
+            }}
+            onEditArea={(id) => openForm({ kind: 'area', target: { type: 'area', id: id } })}
+            onAddArea={() => openForm({ kind: 'area' })}
+            onRestoreArea={(id) => changeArea(id, { archived: false })}
+            onChangeSettings={setSettings}
+            onDeleteRule={deleteChoreRule}
+            getExport={() => exportPlanner(currentPlanner())}
+            onImport={importPlanner}
+            onClear={clearPlanner}
+          />
+        )}
+      </main>
+
+      {form && (
+        <Editor
+          // A fresh pop-up for each thing opened.
+          key={JSON.stringify(form)}
+          form={form}
+          data={{
+            tasks: tasks,
+            allTasks: [...tasks, ...busy],
+            templates: templates,
+            away: away,
+            entries: entries,
+            areas: areas,
+            today: today,
+          }}
+          actions={{
+            saveTask: saveTask,
+            deleteTask: deleteTask,
+            saveEvent: saveEvent,
+            deleteRule: deleteRule,
+            deleteAway: deleteAway,
+            saveEntry: saveEntry,
+            deleteEntry: deleteEntry,
+            saveArea: saveArea,
+            deleteArea: deleteArea,
+            areaInUse: (id) => isInUse(id, tasks, entries),
+          }}
+          onClose={() => setForm(null)}
         />
       )}
 
-      {tab === 'month' && (
-        <MonthView
-          monthDay={monthDay}
-          today={today}
-          // Real tasks plus previews of the month's weekly chores and
-          // lectures, so their hours count without being saved.
-          tasks={[...tasks, ...previewChores(templates, monthDays(monthDay), tasks, skipped)]}
-          busy={busy}
-          areas={areas}
-          entries={entries}
-          settings={settings}
-          away={away}
-          onShiftMonth={(amount) => setMonthDay(shiftMonth(monthDay, amount))}
-          onThisMonth={() => setMonthDay(today)}
-          onOpenDay={openDay}
-          onChangeBudget={(id, hours) => changeArea(id, { monthlyBudgetHours: hours })}
-        />
-      )}
-
-      {tab === 'quarter' && (
-        <QuarterView
-          quarterDay={quarterDay}
-          today={today}
-          tasks={tasks}
-          areas={areas}
-          entries={entries}
-          away={away}
-          settings={settings}
-          onShiftQuarter={(amount) => setQuarterDay(shiftMonth(quarterDay, amount * 3))}
-          onThisQuarter={() => setQuarterDay(today)}
-          onChangeArea={changeArea}
-        />
-      )}
-
-      {tab === 'insights' && (
-        <InsightsView
-          period={insightsPeriod}
-          today={today}
-          tasks={tasks}
-          areas={areas}
-          entries={entries}
-          activeTimer={activeTimer}
-          onChangePeriod={setInsightsPeriod}
-        />
-      )}
-
-      {toast && (
-        <Toast message={toast.message} actionLabel={toast.actionLabel} onAction={toast.onAction} />
-      )}
-    </main>
+      {toast && <Toast message={toast.message} actionLabel={toast.actionLabel} onAction={toast.onAction} />}
+    </div>
   )
 }
 

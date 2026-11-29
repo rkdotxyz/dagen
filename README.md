@@ -3,7 +3,7 @@
 
 *Dagen* is Swedish for "the day". It's a phone-first planner (an installable web app) that works across four horizons, the day, the week, the month and the quarter, and tracks where your time actually goes.
 
-**Status:** v3.0, "Dagen Horizon", is complete (Phases 0–17). The plan it was built from is in [`docs/horizon-spec.md`](docs/horizon-spec.md). The look is a plain shadcn/ui base for now; the design comes later.
+**Status:** v3.0, "Dagen Horizon", is complete (Phases 0–17), laid out like the Horizon prototype: a rail of screens from the quarter down to the day, a Now bar, and one pop-up for adding anything. The plan it was built from is in [`docs/horizon-spec.md`](docs/horizon-spec.md). The look is a plain shadcn/ui base for now; the design comes later.
 
 | Week | Day (phone) |
 |---|---|
@@ -17,12 +17,13 @@
 
 **Hard things first, soft things fill what's left.** Fixed events (and lectures from your busy Google calendars) take a day's capacity first. Flexible tasks use what remains, and Dagen tells you when a day is overpacked.
 
-- **Day:** a headline that states the finding ("Friday · 3h free" or "Friday is overpacked by 0.5h"), a fixed / planned / free bar, tasks by category, and the day's time log.
+- **Day:** a headline that states the finding ("Friday · 3h free" or "Friday is overpacked by 0.5h"), the week strip, a fixed / planned / free bar, the day as a schedule with big times on the left (Start, or Log as planned), "Pull in a task", and the day's time log.
 - **Week:** the main planning screen. It has seven days, this week's priorities, and **To place**, for tasks without a day. Deadlines turn into "start by" pills. On a computer you can drag tasks between days.
 - **Month:** a calendar of deadlines and one-off events, plus each Area's monthly hour budget, checked against the time the month really has.
 - **Quarter:** triage your Areas into Active, Maintain and Paused. There's also a three-month timeline (with labels that never overlap) and each Area's goal for the quarter.
 - **Insights:** planned against tracked, for the week, month or quarter. It shows what's most behind, what's untouched, how good your estimates are, and where the hours went.
-- **Areas:** each thing you're involved in (a course, a project, the job search) has a status and a monthly budget. The 8 categories still set the colours, and Google Calendar uses them too.
+- **Areas:** each thing you're involved in (a course, a project, the job search) has a life area (Study, Career, Making, Life), a status and a monthly budget. Its life area colours its tasks and splits Insights; its category sets the colour in Google Calendar.
+- **One pop-up for everything:** + Add (or `N`) opens it with Task · Event · Log time · Area. An Event is a one-off fixed event, a weekly one (with an Until date), or time away.
 - **Three kinds of item:**
   - fixed events, which happen at a set time
   - tasks with a deadline, which get a start-by day
@@ -32,7 +33,6 @@
 - **Away time:** days on a trip have no capacity.
 - **Everywhere:**
   - Undo after every delete.
-  - The `N` key opens one Add form.
   - Copy or import the whole planner as JSON.
   - It's installable as a PWA, and works at 360px wide.
 - **Sync:** Google sign-in, cloud save (Supabase), and two-way Google Calendar sync for timed tasks.
@@ -76,6 +76,7 @@ React 19, Vite, Tailwind CSS with shadcn/ui, Supabase, the Google Calendar API, 
 - [x] Phase 15: Quarter view and away blocks (v2.5)
 - [x] Phase 16: Insights (v2.6)
 - [x] Phase 17: Polish and release (v3.0)
+- [x] The Horizon layout: rail, Now bar, one pop-up, schedule-style Day, single-line Quarter timeline, life areas
 
 ### Later
 

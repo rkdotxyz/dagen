@@ -10,7 +10,7 @@
   default, so an old save loads with nothing lost and nothing guessed.
 */
 
-import { CATEGORIES, DEFAULT_CATEGORY_ID } from '../config.js'
+import { CATEGORIES, DEFAULT_CATEGORY_ID, LIFE_AREAS, lifeFromCategory } from '../config.js'
 import { makeStart, todayISO } from './dates.js'
 import { withDay } from './placement.js'
 
@@ -102,10 +102,14 @@ export const AREA_DEFAULTS = {
   archived: false,
 }
 
+// Since the Horizon layout every Area has a life area (config.js). One
+// saved before that gets a guess from its category.
 export function migrateArea(area) {
   const known = CATEGORIES.some((category) => category.id === area.categoryId)
   const next = { ...AREA_DEFAULTS, ...area }
-  return known ? next : { ...next, categoryId: DEFAULT_CATEGORY_ID }
+  const withCategory = known ? next : { ...next, categoryId: DEFAULT_CATEGORY_ID }
+  const lifeKnown = LIFE_AREAS.some((life) => life.id === withCategory.life)
+  return lifeKnown ? withCategory : { ...withCategory, life: lifeFromCategory(withCategory.categoryId) }
 }
 
 // The running timer is one object or nothing. Anything else (an old

@@ -1,64 +1,65 @@
 /*
-  NowBar.jsx — what you're doing right now, on every screen.
+  NowBar.jsx — what you're doing right now, at the top of every screen.
 
-  While a timer runs: its label, its Area's colour, a clock counting up
-  (HH:MM:SS, every second) and Stop. With nothing running: "Resume last"
-  (restarts whatever you tracked most recently) and "Log time" (for time
-  you forgot to track).
+  A pulsing dot while a timer runs, "Now" and what it is (with its Area),
+  a big clock counting up (HH:MM:SS), and one button that does the next
+  sensible thing:
+    Stop       while a timer runs
+    Resume     with nothing running, restarts what you tracked last
+    Log time   with nothing tracked yet, opens the form to log time
+  and "+ Add" for anything new (the N key does the same).
 
-  The clock is the only thing this component owns: a tick every second,
-  so the elapsed time can be redrawn. The timer itself lives in App and
-  is saved, so closing the app doesn't lose it.
+  The clock is the only thing this component owns: a tick every second.
+  The timer itself lives in App and is saved, so closing the app doesn't
+  lose it.
 */
 
 import { useEffect, useState } from 'react'
-import { PlayIcon, PlusIcon, SquareIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { getCategory } from '../config.js'
+import { findArea } from '../lib/areas.js'
 import { elapsedSeconds, formatClock } from '../lib/timer.js'
 
-function NowBar({ timer, last, onStop, onResume, onLogTime }) {
-  // Redraw once a second while something runs. The interval is cleared
-  // when the timer stops or the bar goes away.
+function NowBar({ timer, areas, last, onStop, onResume, onLogTime, onAdd }) {
+  // Redraw once a second while something runs. Until the first tick the
+  // clock may read a moment early; elapsedSeconds never goes below zero.
   const [now, setNow] = useState(() => new Date())
 
-  // Until the first tick the clock may read a moment early; elapsedSeconds
-  // never goes below zero, so it simply shows 00:00:00 for that second.
   useEffect(() => {
     if (!timer) return
     const tick = setInterval(() => setNow(new Date()), 1000)
     return () => clearInterval(tick)
   }, [timer])
 
-  if (timer) {
-    return (
-      <div className="now-bar running" role="region" aria-label="Now">
-        <span className="dot" style={{ backgroundColor: getCategory(timer.categoryId).hex }} />
-        <span className="now-label">{timer.label}</span>
-        {/* tabular numbers keep the clock from jiggling as digits change */}
-        <span className="now-clock" aria-label="Time so far">
-          {formatClock(elapsedSeconds(timer, now))}
-        </span>
-        <Button size="sm" onClick={onStop}>
-          <SquareIcon />
-          Stop
-        </Button>
-      </div>
-    )
-  }
+  const area = timer ? findArea(areas, timer.areaId) : null
 
   return (
-    <div className="now-bar" role="region" aria-label="Now">
-      <span className="now-label muted">Nothing running</span>
-      {last && (
-        <Button size="sm" variant="outline" onClick={onResume} aria-label={`Resume ${last.label}`}>
-          <PlayIcon />
-          Resume last
+    <div className={timer ? 'now-bar running' : 'now-bar'} role="region" aria-label="Now">
+      <span className="pulse" aria-hidden="true" />
+      <div className="now-what">
+        <span className="now-label">Now</span>
+        <span className="now-task">
+          {timer ? `${timer.label}${area ? ` · ${area.name}` : ''}` : 'Nothing running'}
+        </span>
+      </div>
+      {/* tabular numbers keep the clock from jiggling as digits change */}
+      <span className="now-clock" aria-label="Time so far">
+        {timer ? formatClock(elapsedSeconds(timer, now)) : '00:00:00'}
+      </span>
+      {timer ? (
+        <Button variant="outline" onClick={onStop}>
+          Stop
+        </Button>
+      ) : last ? (
+        <Button variant="outline" onClick={onResume} aria-label={`Resume ${last.label}`}>
+          Resume
+        </Button>
+      ) : (
+        <Button variant="outline" onClick={onLogTime}>
+          Log time
         </Button>
       )}
-      <Button size="sm" variant="outline" onClick={onLogTime}>
-        <PlusIcon />
-        Log time
+      <Button onClick={onAdd} aria-keyshortcuts="N" title="Add anything (N)">
+        + Add
       </Button>
     </div>
   )
