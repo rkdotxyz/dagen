@@ -1,22 +1,21 @@
 /*
-  LogTimeForm.jsx — logging time by hand, or fixing an entry.
+  LogTimeForm.jsx — logging time by hand, or fixing an entry, inside the
+  pop-up.
 
   For the hour you forgot to start the timer, or a timer you forgot to
-  stop: what it was (a few words, an Area, or both), the day, and from
-  when to when. Pass it an entry to edit; pass none to add.
+  stop: what it was, its Area, the day, and from when to when. Pass it an
+  entry to edit; pass none to add.
 
   The check (end after start, something to call it) is timer.js's
-  entryProblem, and the message appears under the fields.
+  entryProblem, and the message appears at the bottom of the form.
 */
 
 import { useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { NativeSelect } from '@/components/ui/native-select'
-import { liveAreas } from '../lib/areas.js'
 import { addDays, makeStart, toMinutes, toTime } from '../lib/dates.js'
 import { entryProblem } from '../lib/timer.js'
+import AreaSelect from './AreaSelect.jsx'
+import FormFooter from './FormFooter.jsx'
 
 // The last hour, to the quarter hour: a sensible guess for "I forgot".
 function lastHour(now = new Date()) {
@@ -25,7 +24,7 @@ function lastHour(now = new Date()) {
   return { start: toTime(Math.max(0, end - 60)), end: toTime(end) }
 }
 
-function LogTimeForm({ entry, areas, defaultDay, onSave, onCancel }) {
+function LogTimeForm({ entry, areas, defaultDay, onSave, onDelete, onCancel }) {
   const guess = lastHour()
   const [label, setLabel] = useState(() => entry?.label ?? '')
   const [areaId, setAreaId] = useState(() => entry?.areaId ?? '')
@@ -45,93 +44,42 @@ function LogTimeForm({ entry, areas, defaultDay, onSave, onCancel }) {
     }
 
     const problem = entryProblem({ label: label, areaId: areaId || null, start: start, end: end })
-    if (problem) {
-      setError(problem)
-      return
-    }
+    if (problem) return setError(problem)
 
     onSave({ label: label.trim(), areaId: areaId || null, start: start, end: end })
   }
 
-  const offered = liveAreas(areas)
-
   return (
-    <Card className="panel-card log-form" role="region" aria-label={entry ? 'Edit time' : 'Log time'}>
-      <CardHeader>
-        <CardTitle>{entry ? 'Edit time' : 'Log time'}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {/* noValidate: our messages, not the browser's pop-ups. */}
-        <form className="task-form" onSubmit={handleSubmit} noValidate>
-          <Input
-            className="field"
-            type="text"
-            value={label}
-            onChange={(event) => setLabel(event.target.value)}
-            placeholder="What did you work on?"
-            aria-label="What you worked on"
-            autoFocus
-          />
+    <form className="modal-form" onSubmit={handleSubmit} onInput={() => setError(null)} noValidate>
+      <div className="field-grid">
+        <label className="field wide">
+          What did you work on?
+          <Input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Swedish homework" />
+        </label>
 
-          {offered.length > 0 && (
-            <NativeSelect
-              className="field"
-              value={areaId}
-              onChange={(event) => setAreaId(event.target.value)}
-              aria-label="Area for this time"
-            >
-              <option value="">No Area</option>
-              {offered.map((area) => (
-                <option key={area.id} value={area.id}>
-                  {area.name}
-                </option>
-              ))}
-            </NativeSelect>
-          )}
+        <AreaSelect areas={areas} value={areaId} onChange={setAreaId} keepId={entry?.areaId} />
 
-          <div className="form-row">
-            <Input
-              className="field"
-              type="date"
-              value={day}
-              onChange={(event) => setDay(event.target.value)}
-              aria-label="Day of this time"
-            />
-            <Input
-              className="field"
-              type="time"
-              step="60"
-              value={startTime}
-              onChange={(event) => setStartTime(event.target.value)}
-              aria-label="From"
-            />
-            <Input
-              className="field"
-              type="time"
-              step="60"
-              value={endTime}
-              onChange={(event) => setEndTime(event.target.value)}
-              aria-label="To"
-            />
-          </div>
+        <label className="field">
+          Date
+          <Input type="date" value={day} onChange={(event) => setDay(event.target.value)} />
+        </label>
+        <label className="field">
+          From
+          <Input type="time" step="60" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+        </label>
+        <label className="field">
+          To
+          <Input type="time" step="60" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+        </label>
+      </div>
 
-          {error && (
-            <p className="field-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          <div className="form-row form-end">
-            <div className="form-actions">
-              <Button type="submit">Save</Button>
-              <Button variant="outline" onClick={onCancel}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+      <FormFooter
+        error={error}
+        submitLabel={entry ? 'Save' : 'Add'}
+        onCancel={onCancel}
+        deletes={entry && onDelete ? [{ label: 'Delete', onClick: onDelete }] : []}
+      />
+    </form>
   )
 }
 

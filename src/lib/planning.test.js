@@ -12,6 +12,7 @@ import {
   dayHeadline,
   freeNote,
   halved,
+  itemsOn,
   toPlaceList,
   weekHeadline,
   weekPriorities,
@@ -150,5 +151,17 @@ describe('clashCount', () => {
   test('counts each clashing pair once', () => {
     const conflicts = { a: [{ id: 'b' }], b: [{ id: 'a' }, { id: 'c' }], c: [{ id: 'b' }] }
     expect(clashCount(conflicts, ['a', 'b', 'c'])).toBe(2)
+  })
+})
+
+describe('itemsOn', () => {
+  test('timed things in clock order, then any time, busy events included', () => {
+    const items = [
+      task('any', { day: today }),
+      task('late', { start: `${today}T15:00`, day: today }),
+      task('other day', { start: '2026-11-26T09:00', day: '2026-11-26' }),
+    ]
+    const busy = [{ id: 'busy:1', title: 'Lecture', start: `${today}T10:00`, durationMin: 60, external: true }]
+    expect(itemsOn(today, items, busy).map((item) => item.id)).toEqual(['busy:1', 'late', 'any'])
   })
 })

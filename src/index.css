@@ -131,72 +131,749 @@
 /* ---------- 3. Dagen's layout ---------- */
 
 @layer components {
-  .app {
-    max-width: 40rem;
-    margin: 0 auto;
-    padding: 1.5rem 1rem 4rem;
+  /* ---------- The shell: rail + main ---------- */
+
+  .shell {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr);
+    min-height: 100vh;
   }
 
-  .app-header {
+  .rail {
+    position: sticky;
+    top: 0;
+    height: 100vh;
     display: flex;
-    align-items: baseline;
+    flex-direction: column;
+    gap: 0.15rem;
+    padding: 1.25rem 0.85rem;
+    border-right: 1px solid var(--border);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0.5rem 1.1rem;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  /* The ring in front of the name: a horizon seen from above. */
+  .brand-ring {
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 50%;
+    border: 2px solid var(--foreground);
+  }
+
+  .rail-tab {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--muted-foreground);
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .rail-tab:hover {
+    background: var(--accent);
+  }
+
+  .rail-tab.on {
+    background: var(--secondary);
+    color: var(--foreground);
+    font-weight: 600;
+  }
+
+  .rail-tab small {
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--muted-foreground);
+  }
+
+  .rail-foot {
+    margin-top: auto;
+    padding: 0 0.5rem;
+  }
+
+  .legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    color: var(--muted-foreground);
+  }
+
+  .legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  /* "Fixed event" in the legend: the same solid band fixed blocks wear. */
+  .fixed-swatch {
+    border-radius: 2px;
+    background: repeating-linear-gradient(135deg, var(--foreground) 0 2px, transparent 2px 4px);
+  }
+
+  .sync {
+    margin: 0.75rem 0 0;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+
+  .main {
+    min-width: 0;
+    padding: 0 max(3vw, 1rem) 4rem;
+  }
+
+  /* Phone: the rail becomes a row of tabs along the top that scrolls
+     sideways inside itself. The legend and save line are hidden. */
+  @media (max-width: 760px) {
+    .shell {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .rail {
+      position: static;
+      height: auto;
+      flex-direction: row;
+      align-items: center;
+      overflow-x: auto;
+      padding: 0.5rem 0.75rem;
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      margin: 0 0.5rem 0 0;
+      font-size: 1.1rem;
+    }
+
+    .rail-tab {
+      flex: none;
+    }
+
+    .rail-tab small,
+    .rail-foot {
+      display: none;
+    }
+  }
+
+  /* ---------- The Now bar ---------- */
+
+  .now-bar {
+    position: sticky;
+    top: 0;
+    z-index: 9;
+    display: flex;
     flex-wrap: wrap;
-    gap: 0.6rem;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 0;
+    background: var(--background);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .pulse {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background: var(--destructive);
+    visibility: hidden;
+  }
+
+  .now-bar.running .pulse {
+    visibility: visible;
+    animation: pulse 1.6s infinite;
+  }
+
+  @keyframes pulse {
+    50% {
+      opacity: 0.25;
+    }
+  }
+
+  .now-what {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .now-label {
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
+  }
+
+  .now-task {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .now-bar:not(.running) .now-task {
+    color: var(--muted-foreground);
+    font-weight: 400;
+  }
+
+  /* Tabular digits: every digit is the same width, so the clock doesn't
+     jiggle as it counts. */
+  .now-clock {
+    margin-left: auto;
+    font-size: 1.6rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  @media (max-width: 760px) {
+    .now-clock {
+      font-size: 1.3rem;
+    }
+  }
+
+  /* ---------- A screen: title, main and side ---------- */
+
+  .view-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 1.5rem 0 1.1rem;
+  }
+
+  .headline {
+    margin: 0 0 0.25rem;
+    font-size: clamp(1.6rem, 3.6vw, 2.4rem);
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .subline {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: 0.9rem;
+  }
+
+  .view-nav {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  .grid2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    gap: 1.1rem;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .grid2 {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .main-col,
+  .side-col {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+    align-items: start;
+  }
+
+  .cols3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
     margin-bottom: 1rem;
   }
 
-  h1 {
-    font-size: 1.875rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    margin: 0;
+  @media (max-width: 760px) {
+    .cols3 {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
-  .today {
+  .meta {
+    margin: 0;
     color: var(--muted-foreground);
-    margin: 0;
+    font-size: 0.82rem;
   }
 
-  /* The panel buttons sit together on the right: the group takes all the
-     spare room on its left. When there's no room, the whole group wraps to
-     the next line. */
-  .header-actions {
-    display: flex;
-    gap: 0.5rem;
-    margin-left: auto;
+  .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
-  /* ---------- Account and calendar lines ---------- */
-
-  .account {
-    margin: 0 0 0.75rem;
+  .empty {
+    margin: 0.25rem 0;
     color: var(--muted-foreground);
     font-size: 0.875rem;
   }
 
-  /* A button that reads as a link. */
-  .link {
-    font: inherit;
+  .empty.small {
+    font-size: 0.75rem;
+  }
+
+  .clash-note {
+    color: var(--warn);
+  }
+
+  /* Wide content scrolls sideways inside its own box, never the page. */
+  .scroll-x {
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+  }
+
+  .dot {
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .title-icon {
+    display: inline-block;
+    width: 0.8rem;
+    height: 0.8rem;
+    margin-right: 0.3rem;
+    vertical-align: -0.1rem;
+    flex-shrink: 0;
+  }
+
+  .tilde {
+    margin-right: 0.3rem;
+    color: var(--muted-foreground);
+  }
+
+  /* A capacity bar: how full something is. Amber when it's over. */
+  .cap {
+    display: flex;
+    height: 0.6rem;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--muted);
+  }
+
+  .cap b {
+    display: block;
+    height: 100%;
+    background: var(--muted-foreground);
+  }
+
+  .cap.over b {
+    background: var(--warn);
+  }
+
+  /* A plain list of rows in a card: dot, text, actions. */
+  .item-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.6rem 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .item:first-child {
+    border-top: 0;
+  }
+
+  .item > .dot {
+    margin-top: 0.4rem;
+  }
+
+  .item-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .item-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.35rem;
+  }
+
+  .item-actions .place-on {
+    width: auto;
+    min-width: 9rem;
+  }
+
+  /* A button that reads as text: titles you can click to edit. */
+  .link-button {
     padding: 0;
     border: 0;
     background: none;
     color: var(--foreground);
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    font: inherit;
+    text-align: left;
     cursor: pointer;
   }
 
-  /* ---------- Week strip ---------- */
+  .link-button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
 
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+
+  .pill-warn {
+    border-color: var(--warn);
+    color: var(--warn);
+  }
+
+  /* Where a dragged task can be dropped. */
+  .drag-over {
+    outline: 2px dashed var(--ring);
+    outline-offset: 3px;
+  }
+
+  [draggable='true'] {
+    cursor: grab;
+  }
+
+  .segmented {
+    display: inline-flex;
+    gap: 0.15rem;
+    padding: 0.15rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+  }
+
+  /* ---------- Week ---------- */
+
+  .week-cols {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(7.75rem, 1fr));
+    gap: 0.5rem;
+  }
+
+  .day-col {
+    min-width: 0;
+    padding: 0.35rem;
+    border-radius: var(--radius-lg);
+  }
+
+  .day-col.today {
+    background: var(--muted);
+  }
+
+  .day-col-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.25rem;
+    margin: 0 0 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+  }
+
+  .day-col-head button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .day-col-head button:hover {
+    text-decoration: underline;
+  }
+
+  .day-col.today .day-col-head button {
+    color: var(--foreground);
+  }
+
+  .away-banner {
+    display: block;
+    width: 100%;
+    margin-bottom: 0.4rem;
+    padding: 0.3rem 0.5rem;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background-image: repeating-linear-gradient(135deg, var(--muted) 0 6px, transparent 6px 12px);
+    background-color: var(--secondary);
+    color: var(--foreground);
+    font: inherit;
+    font-size: 0.78rem;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .away-banner.wide {
+    font-size: 0.9rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  /* One block: a band of its colour on the left, time on top, name under. */
+  .blk {
+    position: relative;
+    margin-bottom: 0.4rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--c, var(--muted-foreground));
+    border-radius: var(--radius-md);
+    background: var(--card);
+    font-size: 0.8rem;
+    line-height: 1.35;
+  }
+
+  /* Fixed: a dark band and a faint hatch, told apart without colour. */
+  .blk.is-fixed {
+    border-left: 4px solid var(--foreground);
+    background-image: repeating-linear-gradient(135deg, var(--muted) 0 4px, transparent 4px 8px);
+  }
+
+  .blk.done {
+    opacity: 0.55;
+  }
+
+  .blk.done .blk-name {
+    text-decoration: line-through;
+  }
+
+  .blk.run {
+    outline: 2px solid var(--destructive);
+  }
+
+  .blk.clash {
+    border-color: var(--warn);
+  }
+
+  .blk-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    color: var(--muted-foreground);
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+
+  .play {
+    display: inline-flex;
+    padding: 0.1rem;
+    border: 0;
+    background: none;
+    color: var(--muted-foreground);
+    cursor: pointer;
+  }
+
+  .play svg {
+    width: 0.8rem;
+    height: 0.8rem;
+  }
+
+  .play:hover {
+    color: var(--foreground);
+  }
+
+  /* On a touch screen the play button needs a bigger target. */
+  @media (pointer: coarse) {
+    .play {
+      position: relative;
+    }
+
+    .play::after {
+      content: '';
+      position: absolute;
+      inset: -0.75rem;
+    }
+  }
+
+  .blk-name {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--foreground);
+    font: inherit;
+    font-weight: 500;
+    text-align: left;
+    overflow-wrap: break-word;
+    cursor: pointer;
+  }
+
+  /* ---------- Day ---------- */
+
+  .sched {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .sched-row {
+    display: grid;
+    grid-template-columns: 5rem minmax(0, 1fr) auto;
+    gap: 0 1rem;
+    align-items: start;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* The big time on the left, as in a paper planner. */
+  .sched-time {
+    font-size: 1.5rem;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+  }
+
+  .sched-what {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+
+  .sched-what [data-slot='checkbox'],
+  .sched-mark {
+    margin-top: 0.2rem;
+    flex-shrink: 0;
+  }
+
+  .sched-mark {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .sched-title {
+    font-weight: 500;
+  }
+
+  .sched-row.done .sched-title {
+    text-decoration: line-through;
+    color: var(--muted-foreground);
+  }
+
+  .sched-row.clash {
+    border-bottom-color: var(--warn);
+  }
+
+  .sched-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.4rem;
+  }
+
+  @media (max-width: 760px) {
+    .sched-row {
+      grid-template-columns: 3.5rem minmax(0, 1fr);
+    }
+
+    .sched-time {
+      font-size: 1.1rem;
+    }
+
+    .sched-actions {
+      grid-column: 2;
+      justify-content: flex-start;
+      margin-top: 0.4rem;
+    }
+  }
+
+  .day-actions {
+    margin-top: 0.5rem;
+  }
+
+  .day-actions .pull-in {
+    width: auto;
+    min-width: 12rem;
+  }
+
+  .capacity {
+    margin-bottom: 1rem;
+  }
+
+  .capacity-bar {
+    display: flex;
+    height: 0.6rem;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--muted);
+    margin: 0.4rem 0;
+  }
+
+  .capacity-fixed {
+    background: repeating-linear-gradient(135deg, var(--foreground) 0 3px, transparent 3px 6px);
+    opacity: 0.55;
+  }
+
+  .capacity-planned {
+    background: var(--primary);
+  }
+
+  .capacity-bar.over .capacity-planned {
+    background: var(--warn);
+  }
+
+  .capacity-legend {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: 0.85rem;
+  }
+
+  /* The week strip on the Day screen. */
   .week-strip {
-    margin: 1rem 0 1.5rem;
+    margin-bottom: 1rem;
   }
 
   .week-head {
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.5rem;
   }
 
   .month-label {
@@ -215,14 +892,14 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.2rem;
-    min-height: 44px; /* a comfortable target for a thumb */
-    padding: 0.4rem 0;
-    font: inherit;
+    gap: 0.15rem;
+    min-height: 44px;
+    padding: 0.35rem 0;
     border: 0;
     border-radius: var(--radius-md);
     background: none;
     color: var(--foreground);
+    font: inherit;
     cursor: pointer;
   }
 
@@ -236,109 +913,164 @@
   }
 
   .day-letter {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     opacity: 0.7;
   }
 
   .day-number {
-    font-size: 1.05rem;
+    font-size: 1rem;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
 
-  /* Today, when it isn't the selected day: underlined. */
   .day[aria-current='date']:not(.selected) .day-number {
     text-decoration: underline;
     text-underline-offset: 4px;
   }
 
-  /* A fixed-height line under the number, so a dot appearing never makes
-     the row jump. */
   .day-marks {
     height: 0.8rem;
     line-height: 0.8rem;
     opacity: 0.7;
   }
 
-  /* ---------- Category sections ---------- */
+  /* ---------- Month ---------- */
 
-  .category {
-    margin-bottom: 1.5rem;
+  .cal {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.25rem;
   }
 
-  .category-header {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding-bottom: 0.4rem;
-    margin-bottom: 0.6rem;
-    border-bottom: 1px solid var(--border);
+  .cal-head {
+    padding: 0 0.25rem;
+    font-size: 0.75rem;
+    color: var(--muted-foreground);
   }
 
-  .category-toggle {
-    flex: 1;
+  .cal-cell {
     display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    min-height: 44px;
-    font: inherit;
-    font-size: 1.05rem;
-    font-weight: 600;
-    text-align: left;
-    padding: 0.2rem;
-    border: 0;
-    background: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.15rem;
+    min-width: 0;
+    min-height: 5.25rem;
+    padding: 0.3rem 0.35rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: var(--muted);
     color: var(--foreground);
+    font: inherit;
+    text-align: left;
     cursor: pointer;
   }
 
-  /* The category's Google colour, as a solid dot. */
-  .dot {
-    width: 0.7rem;
-    height: 0.7rem;
-    border-radius: 50%;
-    flex-shrink: 0;
+  .cal-cell:hover {
+    border-color: var(--border);
   }
 
-  .category-toggle::after {
-    content: '▾';
-    margin-left: auto;
+  .cal-cell.today {
+    border-color: var(--foreground);
+  }
+
+  .cal-cell.over {
+    box-shadow: inset 3px 0 0 var(--warn);
+  }
+
+  .cal-cell.away {
+    background-image: repeating-linear-gradient(135deg, var(--secondary) 0 6px, transparent 6px 12px);
+  }
+
+  .cal-date {
+    font-size: 0.78rem;
+    font-weight: 600;
     color: var(--muted-foreground);
-    transition: transform 0.15s ease;
   }
 
-  .category-toggle[aria-expanded='false']::after {
-    transform: rotate(-90deg);
+  /* One line each, cut short with "…" when there's no room. */
+  .cal-label,
+  .cal-more {
+    display: block;
+    padding: 0 0.25rem;
+    border-radius: 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.7rem;
+    line-height: 1.35;
   }
 
-  /* ---------- Forms and panels ---------- */
-
-  .form-card,
-  .panel-card {
-    margin-bottom: 0.8rem;
+  .cal-label {
+    background: var(--card);
   }
 
-  .templates {
-    margin-bottom: 1.5rem;
+  /* Deadlines are outlined; one-off events get the fixed band. */
+  .cal-due {
+    background: none;
+    border: 1px solid var(--muted-foreground);
   }
 
-  .task-form {
+  .cal-fixed {
+    border-left: 3px solid var(--foreground);
+  }
+
+  .cal-away {
+    background: none;
+    font-style: italic;
+  }
+
+  .cal-more {
+    color: var(--muted-foreground);
+  }
+
+  .cal-blank {
+    min-height: 5.25rem;
+  }
+
+  @media (max-width: 760px) {
+    .cal-cell,
+    .cal-blank {
+      min-height: 3.5rem;
+    }
+
+    .cal-label,
+    .cal-more {
+      font-size: 0.6rem;
+    }
+  }
+
+  .budget-list {
+    list-style: none;
+    margin: 0.5rem 0 0;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
+    gap: 0.3rem;
   }
 
-  .form-row {
+  .budget-row {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.4rem;
+    font-size: 0.85rem;
   }
 
-  .form-row .field {
+  .budget-name {
     flex: 1;
-    min-width: 8rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
+
+  .budget-hours {
+    min-width: 2.75rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+
+  /* ---------- Quarter ---------- */
 
   .chips {
     display: flex;
@@ -346,318 +1078,461 @@
     gap: 0.4rem;
   }
 
-  .form-summary {
-    margin: 0;
-    color: var(--muted-foreground);
-    font-size: 0.875rem;
-  }
-
-  .tentative-toggle {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: 44px;
-    cursor: pointer;
-    font-size: 0.9rem;
-  }
-
-  /* The buttons that finish a form sit together on the right. */
-  .form-actions {
-    display: flex;
-    gap: 0.5rem;
-  }
-
-  /* ---------- Tasks ---------- */
-
-  .task-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .task {
-    margin-bottom: 0.5rem;
-  }
-
-  /* The card holds the row (tick, text, two buttons) and, in To place,
-     the controls under it. */
-  .task-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .task-main {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    cursor: pointer;
-  }
-
-  /* Nudges the tick down to line up with the first line of the title. */
-  .task-main [data-slot='checkbox'] {
-    margin-top: 0.2rem;
-  }
-
-  .task-text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
+  .area-chip {
     min-width: 0;
   }
 
-  .task-when {
+  .area-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* The timeline: one line, labels on rows above and below it. */
+  .tl {
+    position: relative;
+    height: 9.5rem;
+    margin-top: 0.25rem;
+  }
+
+  .tl-month {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    padding-left: 0.3rem;
+    border-left: 1px solid var(--border);
+    font-size: 0.75rem;
     color: var(--muted-foreground);
-    font-size: 0.8rem;
   }
 
-  .tilde {
-    margin-right: 0.35rem;
+  .tl-axis {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--border);
   }
 
-  /* A row that clashes gets an amber edge. */
-  .task.clash .task-card {
-    border-color: var(--warn);
-  }
-
-  /* A finished row: fainter, and a line through the title. */
-  .task.done .task-card {
+  .tl-week {
+    position: absolute;
+    width: 1px;
+    height: 8px;
+    background: var(--muted-foreground);
     opacity: 0.6;
   }
 
-  .task.done .task-title {
-    text-decoration: line-through;
+  .tl-away {
+    position: absolute;
+    height: 14px;
+    border-radius: 4px;
+    background-image: repeating-linear-gradient(135deg, var(--muted-foreground) 0 2px, transparent 2px 6px);
+    opacity: 0.45;
   }
 
-  .clash-note {
-    color: var(--warn);
-    font-size: 0.8rem;
+  .tl-today {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--destructive);
   }
 
-  .empty {
+  /* Filled square: a one-off event. Hollow circle: a deadline. */
+  .tl-mark {
+    position: absolute;
+    z-index: 1;
+    width: 8px;
+    height: 8px;
+    background: var(--foreground);
+    border: 1.5px solid var(--foreground);
+  }
+
+  .tl-deadline {
+    border-radius: 50%;
+    background: var(--card);
+  }
+
+  .tl-event {
+    border-radius: 1px;
+  }
+
+  .tl-stalk {
+    position: absolute;
+    width: 1px;
+    background: var(--muted-foreground);
+    opacity: 0.6;
+  }
+
+  .tl-label {
+    position: absolute;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 0.72rem;
+    line-height: 1.1rem;
+  }
+
+  /* ---------- Insights ---------- */
+
+  .stat-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+  }
+
+  .stat-value {
+    font-size: 1.75rem;
+    font-weight: 300;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* One bar split by life area. The 2px gaps and the thin outline keep
+     light colours visible against the card. */
+  .split-bar {
+    display: flex;
+    gap: 2px;
+    height: 1.25rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .split-segment {
+    min-width: 4px;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 18%, transparent);
+  }
+
+  .legend-row {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.25rem;
+    font-size: 0.875rem;
+  }
+
+  .legend-row li {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .insights-lower {
+    margin-top: 1rem;
+  }
+
+  .area-bars {
+    list-style: none;
+    margin: 0 0 0.5rem;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .area-bar-row {
+    display: grid;
+    grid-template-columns: minmax(0, 9rem) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 760px) {
+    .area-bar-row {
+      grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr) auto;
+    }
+  }
+
+  .area-bar-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .area-bar-track {
+    position: relative;
+    height: 1rem;
+  }
+
+  .area-bar-plan,
+  .area-bar-fill {
+    position: absolute;
+    left: 0;
+    border-radius: 4px;
+  }
+
+  .area-bar-plan {
+    top: 0;
+    bottom: 0;
+    border: 1.5px solid var(--muted-foreground);
+  }
+
+  .area-bar-fill {
+    top: 4px;
+    bottom: 4px;
+    max-width: 100%;
+  }
+
+  .spark {
+    list-style: none;
+    margin: 0 0 0.5rem;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(14, minmax(0, 1fr));
+    gap: 3px;
+    height: 5.5rem;
+  }
+
+  .spark-day {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .spark-bar {
+    width: 100%;
+    min-height: 2px;
+    border-radius: 3px 3px 0 0;
+    background: var(--muted-foreground);
+  }
+
+  .spark-day.busy .spark-bar {
+    background: var(--warn);
+  }
+
+  .spark-letter {
+    font-size: 0.65rem;
+    color: var(--muted-foreground);
+  }
+
+  .top-labels {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.875rem;
+  }
+
+  .top-labels li {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  /* ---------- Areas and settings ---------- */
+
+  .table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+  }
+
+  .table th {
+    padding: 0.4rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-align: left;
+  }
+
+  .table td {
+    padding: 0.4rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+
+  .table tr.archived {
+    opacity: 0.55;
+  }
+
+  .account {
+    margin: 0 0 0.6rem;
     color: var(--muted-foreground);
     font-size: 0.875rem;
-    margin: 0.2rem 0 0.6rem 0.2rem;
   }
 
-  /* ---------- Lists in panels ---------- */
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--foreground);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+
+  .data-text {
+    max-height: 10rem;
+    margin-top: 0.5rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.75rem;
+  }
+
+  .data-import {
+    margin-top: 0.75rem;
+  }
+
+  /* The busy-calendar picker (CalendarPicker.jsx), inside Account. */
+  .templates {
+    margin-top: 0.75rem;
+  }
 
   .template-list {
     list-style: none;
-    margin: 0 0 0.8rem;
+    margin: 0;
     padding: 0;
   }
 
   .template {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.35rem 0;
+    padding: 0.3rem 0;
   }
 
-  .template-text {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-  }
-
-  /* ---------- Areas, To place ---------- */
-
-  /* An Area's name on a task row. Archived ones fade, but keep their name
-     so old tasks still say where they belonged. */
-  .task-area.archived,
-  .area.archived {
-    opacity: 0.55;
-  }
-
-  .area {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.35rem 0;
-  }
-
-  /* The "are you sure?" line is longer, so its buttons may drop below. */
-  .area.confirm {
-    flex-wrap: wrap;
-  }
-
-  /* The edit form fills the whole row instead of sitting beside a dot. */
-  .area .area-form {
-    flex: 1;
-  }
-
-  .area-text {
-    flex: 1;
-    /* min-width: 0 lets long names wrap instead of pushing the buttons
-       off the row on a narrow phone. */
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .area.confirm .area-text {
-    color: var(--warn);
-  }
-
-  .panel-subhead {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--muted-foreground);
-    margin: 1.2rem 0 0.4rem;
-  }
-
-  /* "1 active" beside the panel's heading. */
-  .heading-note {
-    font-size: 0.875rem;
-    font-weight: 400;
-    color: var(--muted-foreground);
-  }
-
-  /* An inline validation message, right under the fields it's about. */
-  .field-error {
-    margin: 0;
-    color: var(--destructive);
-    font-size: 0.875rem;
-  }
-
-  /* A number box doesn't need to be wide. */
-  .form-row .budget-field {
-    flex: 0 1 6rem;
-    min-width: 5rem;
-  }
-
-  .settings-row {
-    margin-bottom: 0.6rem;
-  }
-
-  /* A label above its list: "Free hours, weekdays" then the hours. */
-  .setting {
-    flex: 1;
-    min-width: 9rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.875rem;
-    color: var(--muted-foreground);
-  }
-
-  /* The To place heading isn't a fold button, but should look like the
-     category headings above it. */
-  .section-title {
+  .tentative-toggle,
+  .toggle {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    min-height: 44px;
-    font-size: 1.05rem;
-    font-weight: 600;
-    margin: 0;
+    min-height: 36px;
+    font-size: 0.875rem;
+    cursor: pointer;
   }
 
-  .to-place {
-    margin-top: 1.5rem;
-  }
+  /* ---------- Forms in the pop-up ---------- */
 
-  /* ---------- Phase 12: tabs, headlines, capacity ---------- */
-
-  /* The Week screen gets the room it needs on a computer. */
-  .app.wide {
-    max-width: 90rem;
-  }
-
-  /* On a phone the tabs sit at the bottom, in reach of a thumb. The page
-     gets matching room at the bottom so nothing hides behind them. */
-  .tab-bar {
+  .overlay {
     position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 10;
+    inset: 0;
+    z-index: 30;
     display: flex;
-    justify-content: space-around;
-    gap: 0.25rem;
-    padding: 0.4rem 0.5rem calc(0.4rem + env(safe-area-inset-bottom));
-    background: var(--background);
-    border-top: 1px solid var(--border);
+    align-items: flex-start;
+    justify-content: center;
+    padding: 6vh 1rem;
+    overflow: auto;
+    background: rgb(0 0 0 / 0.45);
   }
 
-  .app {
-    padding-bottom: 6rem;
+  .modal {
+    width: min(34rem, 100%);
+    padding: 1.1rem 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--card);
+    color: var(--card-foreground);
+    box-shadow: 0 10px 40px rgb(0 0 0 / 0.25);
   }
 
-  /* From 900px the tabs move to the top, as an ordinary row. */
-  @media (min-width: 900px) {
-    .tab-bar {
-      position: static;
-      justify-content: flex-start;
-      padding: 0;
-      margin: 0 0 1rem;
-      border-top: 0;
-    }
-
-    .app {
-      padding-bottom: 4rem;
-    }
+  .modal:focus {
+    outline: none;
   }
 
-  /* The sentence that states the finding, at the top of a screen. */
-  .headline {
-    font-size: 1.25rem;
+  .modal-title {
+    margin: 0 0 0.9rem;
+    font-size: 1.2rem;
     font-weight: 600;
-    letter-spacing: -0.01em;
-    margin: 0 0 0.25rem;
   }
 
-  .subline {
-    margin: 0;
-    color: var(--muted-foreground);
-    font-size: 0.875rem;
+  .modal .segmented {
+    margin-bottom: 0.9rem;
   }
 
-  .capacity {
-    margin-bottom: 1.25rem;
+  .field-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
   }
 
-  /* Fixed time is hatched, planned work is solid, free is the empty
-     rest. Hatching means fixed reads differently without colour. */
-  .capacity-bar {
+  .field-grid .wide {
+    grid-column: 1 / -1;
+  }
+
+  @media (max-width: 560px) {
+    .field-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  /* A label above its box: "Title", then the field. */
+  .field {
     display: flex;
-    height: 0.75rem;
-    border-radius: 999px;
-    overflow: hidden;
-    background: var(--muted);
-    margin: 0.4rem 0;
+    flex-direction: column;
+    gap: 0.3rem;
+    min-width: 0;
+    font-size: 0.82rem;
+    color: var(--muted-foreground);
   }
 
-  .capacity-fixed {
-    background: repeating-linear-gradient(
-      135deg,
-      var(--foreground) 0 3px,
-      transparent 3px 6px
-    );
-    opacity: 0.55;
+  .field input,
+  .field select {
+    color: var(--foreground);
   }
 
-  .capacity-planned {
-    background: var(--primary);
+  .toggles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
   }
 
-  .capacity-bar.over .capacity-planned {
-    background: var(--warn);
-  }
-
-  .capacity-legend {
+  .form-summary {
     margin: 0;
     color: var(--muted-foreground);
-    font-size: 0.875rem;
+    font-size: 0.85rem;
   }
 
-  /* The morning question. */
+  .field-error {
+    min-height: 1.1rem;
+    margin: 0.6rem 0 0;
+    color: var(--destructive);
+    font-size: 0.85rem;
+  }
+
+  .modal-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+  }
+
+  .modal-footer-left {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-right: auto;
+  }
+
+  /* ---------- Toast, prompt, welcome ---------- */
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 1.25rem;
+    z-index: 40;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    max-width: calc(100vw - 2rem);
+    padding: 0.5rem 0.5rem 0.5rem 1rem;
+    border-radius: var(--radius-lg);
+    background: var(--foreground);
+    color: var(--background);
+    font-size: 0.875rem;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  }
+
   .rollover-prompt {
-    margin-bottom: 1rem;
+    margin-top: 1rem;
     border-color: var(--warn);
   }
 
@@ -673,1064 +1548,34 @@
     margin: 0;
   }
 
-  /* "Dropped X. Undo", floating above the tab bar. */
-  .toast {
-    position: fixed;
-    left: 50%;
-    bottom: 5rem;
-    z-index: 20;
-    transform: translateX(-50%);
+  .form-actions {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    max-width: calc(100vw - 2rem);
-    padding: 0.5rem 0.5rem 0.5rem 1rem;
-    border-radius: var(--radius-lg);
-    background: var(--foreground);
-    color: var(--background);
-    font-size: 0.875rem;
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
-  }
-
-  @media (min-width: 900px) {
-    .toast {
-      bottom: 1.5rem;
-    }
-  }
-
-  /* ---------- Marks on tasks ---------- */
-
-  .title-icon {
-    display: inline-block;
-    width: 0.85rem;
-    height: 0.85rem;
-    margin-right: 0.3rem;
-    vertical-align: -0.1rem;
-    flex-shrink: 0;
-  }
-
-  .pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.3rem;
-    margin-top: 0.15rem;
-  }
-
-  .pill-warn {
-    border-color: var(--warn);
-    color: var(--warn);
-  }
-
-  /* A fixed task in a list gets a solid edge on its left. The class is
-     "is-fixed", not "fixed": Tailwind already has a "fixed" class
-     (position: fixed), and it would win. */
-  .task.is-fixed .task-card {
-    border-left: 4px solid var(--foreground);
-  }
-
-  /* ---------- To place ---------- */
-
-  .to-place-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    padding-left: 1.75rem; /* lines up with the title, past the tick */
-  }
-
-  .to-place-actions .place-on {
-    width: auto;
-    min-width: 9rem;
-  }
-
-  /* Somewhere a dragged task can be dropped. */
-  .drag-over {
-    outline: 2px dashed var(--ring);
-    outline-offset: 4px;
-  }
-
-  [draggable='true'] {
-    cursor: grab;
-  }
-
-  .form-end {
-    justify-content: flex-end;
-  }
-
-  /* ---------- The Week screen ---------- */
-
-  .view-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-  }
-
-  .view-nav {
-    display: flex;
-    gap: 0.4rem;
-  }
-
-  /* Phone: days stacked, then priorities and To place below them. */
-  .week-layout {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
-  }
-
-  .week-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-  }
-
-  .week-side {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  /* Computer: seven columns side by side, with the panel on the right.
-     The columns scroll sideways inside .week-scroll if the window is too
-     narrow, never the whole page. */
-  @media (min-width: 900px) {
-    .week-layout {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) 18rem;
-      align-items: start;
-    }
-
-    .week-scroll {
-      overflow-x: auto;
-      padding-bottom: 0.5rem;
-    }
-
-    .week-grid {
-      display: grid;
-      grid-template-columns: repeat(7, minmax(8.5rem, 1fr));
-      align-items: start;
-      gap: 0.5rem;
-    }
-
-    .week-side .to-place {
-      margin-top: 0;
-    }
-  }
-
-  .day-card-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
     gap: 0.5rem;
   }
 
-  .day-card-name {
-    white-space: nowrap;
-    font: inherit;
-    font-weight: 600;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--foreground);
-    cursor: pointer;
-    min-height: 32px;
+  .welcome {
+    margin-top: 1rem;
   }
 
-  .day-card.today .day-card-name {
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-
-  .day-card-free {
-    color: var(--muted-foreground);
-    font-size: 0.8rem;
-    white-space: nowrap;
-  }
-
-  .day-card.over {
-    border-color: var(--warn);
-  }
-
-  /* Away: the lid is on. Hatched, like fixed time, because it is. */
-  .day-card.away {
-    background-image: repeating-linear-gradient(
-      135deg,
-      var(--muted) 0 6px,
-      transparent 6px 12px
-    );
-  }
-
-  .away-note {
+  .welcome-text {
     margin: 0;
-    font-weight: 500;
     color: var(--muted-foreground);
   }
 
-  .week-items {
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .task-form {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.75rem;
   }
 
-  /* Tick and title on the first line; the Start button wraps onto its
-     own line underneath. */
-  .week-item {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 0.35rem 0.5rem;
-    padding: 0.35rem 0.45rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-  }
-
-  .week-item [data-slot='checkbox'] {
-    margin-top: 0.15rem;
-  }
-
-  /* Fixed things: a solid band on the left and a faint hatch, so they
-     differ from flexible work without relying on colour. */
-  .week-item.is-fixed {
-    border-left: 4px solid var(--foreground);
-    background-image: repeating-linear-gradient(
-      135deg,
-      var(--muted) 0 4px,
-      transparent 4px 8px
-    );
-  }
-
-  .week-item.done {
-    opacity: 0.55;
-  }
-
-  .week-item.done .week-item-title {
-    text-decoration: line-through;
-  }
-
-  .week-item.clash {
-    border-color: var(--warn);
-  }
-
-  .week-item-text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.1rem;
-    font: inherit;
-    text-align: left;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--foreground);
-  }
-
-  button.week-item-text {
-    cursor: pointer;
-  }
-
-  /* break-word only splits a word that can't fit on a line by itself;
-     "anywhere" split ordinary words like "studio" in narrow columns. */
-  .week-item-title {
-    font-size: 0.875rem;
-    font-weight: 500;
-    overflow-wrap: break-word;
-  }
-
-  .week-item-actions {
-    flex-basis: 100%;
-    display: flex;
-    justify-content: flex-end;
-  }
-
-  /* The thin "now" line on today. */
-  .now-line {
-    height: 2px;
-    margin: 0.1rem 0;
-    border-radius: 2px;
-    background: var(--destructive);
-  }
-
-  .week-edit {
-    list-style: none;
-  }
-
-  .side-card .empty {
-    margin: 0;
-  }
-
-  .priority-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .priority {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: 0.4rem;
-  }
-
-  .priority-text {
-    flex: 1;
-    min-width: 8rem;
-    display: flex;
-    flex-direction: column;
-  }
-
-  /* ---------- Phase 13: the Now bar and time log ---------- */
-
-  /* Stays at the top of the screen as you scroll, on every screen. */
-  .now-bar {
-    position: sticky;
-    top: 0;
-    z-index: 9;
+  .form-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    min-height: 3rem;
-    margin: 0 -1rem 1rem;
-    padding: 0.5rem 1rem;
-    background: var(--background);
-    border-bottom: 1px solid var(--border);
-  }
-
-  .now-bar.running {
-    border-bottom-color: var(--primary);
-  }
-
-  .now-label {
-    flex: 1;
-    min-width: 6rem;
-    font-weight: 500;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .now-label.muted {
-    font-weight: 400;
-    color: var(--muted-foreground);
-  }
-
-  /* On a narrow phone the two buttons say enough; the words would push
-     them onto a second line. */
-  @media (max-width: 420px) {
-    .now-label.muted {
-      display: none;
-    }
-
-    .now-bar:not(.running) {
-      justify-content: flex-end;
-    }
-  }
-
-  /* Tabular digits: every digit is the same width, so the clock doesn't
-     jiggle as it counts. */
-  .now-clock {
-    font-variant-numeric: tabular-nums;
-    font-size: 1rem;
-    font-weight: 600;
   }
 
   .running-badge {
     flex-shrink: 0;
   }
-
-  .log-form {
-    margin-bottom: 1rem;
-  }
-
-  .time-log {
-    margin-top: 1.5rem;
-  }
-
-  .time-log .category-header {
-    justify-content: space-between;
-  }
-
-  /* ---------- Phase 14: the Month screen ---------- */
-
-  .month-main {
-    min-width: 0;
-  }
-
-  /* Seven equal columns; the first row is the weekday letters. */
-  .month-grid {
-    display: grid;
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 0.25rem;
-  }
-
-  .month-weekday {
-    text-align: center;
-    font-size: 0.75rem;
-    color: var(--muted-foreground);
-    padding-bottom: 0.25rem;
-  }
-
-  .month-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.15rem;
-    min-width: 0;
-    min-height: 3.25rem;
-    padding: 0.3rem;
-    font: inherit;
-    text-align: left;
-    color: var(--foreground);
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    cursor: pointer;
-  }
-
-  .month-cell:hover {
-    background: var(--accent);
-  }
-
-  /* Days of the months either side: there, but quiet. */
-  .month-cell.outside {
-    opacity: 0.45;
-  }
-
-  .month-cell.today .month-date {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    border-radius: 999px;
-    background: var(--primary);
-    color: var(--primary-foreground);
-  }
-
-  .month-cell.over {
-    border-color: var(--warn);
-    box-shadow: inset 3px 0 0 var(--warn);
-  }
-
-  .month-cell.away {
-    background-image: repeating-linear-gradient(
-      135deg,
-      var(--muted) 0 6px,
-      transparent 6px 12px
-    );
-  }
-
-  .month-date {
-    font-size: 0.8rem;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* One line each, cut short with "…" when there's no room. */
-  .cell-label,
-  .cell-more {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.65rem;
-    line-height: 1.3;
-    border-radius: 3px;
-    padding: 0 0.2rem;
-  }
-
-  .cell-label {
-    background: var(--muted);
-  }
-
-  .cell-label.cell-due {
-    color: var(--warn);
-  }
-
-  .cell-label.cell-fixed {
-    border-left: 2px solid var(--foreground);
-  }
-
-  .cell-more {
-    color: var(--muted-foreground);
-  }
-
-  /* On a computer the cells have room to breathe. */
-  @media (min-width: 900px) {
-    .month-cell {
-      min-height: 5.5rem;
-      padding: 0.4rem;
-    }
-
-    .cell-label,
-    .cell-more {
-      font-size: 0.75rem;
-    }
-  }
-
-  .caption {
-    margin: 0.6rem 0 0;
-    color: var(--muted-foreground);
-    font-size: 0.8rem;
-  }
-
-  .month-label {
-    align-self: center;
-    font-weight: 500;
-    padding: 0 0.25rem;
-  }
-
-  /* ---------- Budgets ---------- */
-
-  .budget-list {
-    list-style: none;
-    margin: 0 0 0.75rem;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-
-  .budget-row {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-
-  .budget-name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.875rem;
-  }
-
-  .budget-hours {
-    min-width: 2.75rem;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-    font-size: 0.875rem;
-    font-weight: 600;
-  }
-
-  /* The budgets as a filled bar; the thin mark is where the room ends. */
-  .budget-bar {
-    position: relative;
-    height: 0.75rem;
-    border-radius: 999px;
-    background: var(--muted);
-    overflow: visible;
-  }
-
-  .budget-fill {
-    display: block;
-    height: 100%;
-    border-radius: 999px;
-    background: var(--primary);
-  }
-
-  .budget-bar.over .budget-fill {
-    background: var(--warn);
-  }
-
-  .budget-room {
-    position: absolute;
-    top: -3px;
-    bottom: -3px;
-    width: 2px;
-    background: var(--foreground);
-  }
-
-  .budget-message {
-    margin: 0.4rem 0 0;
-    font-size: 0.875rem;
-  }
-
-  /* ---------- Phase 15: the Quarter screen ---------- */
-
-  /* Phone: one column. Computer: triage and outcomes side by side, the
-     timeline across the full width between them. */
-  .quarter-layout {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  @media (min-width: 900px) {
-    .quarter-layout {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      align-items: start;
-    }
-
-    .quarter-layout > [aria-label='Timeline'] {
-      grid-column: 1 / -1;
-      grid-row: 2;
-    }
-  }
-
-  /* Phone: the three columns stacked, each one's chips wrapping in a row,
-     so names have room. From 600px: three columns side by side. */
-  .triage {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 0.75rem;
-  }
-
-  .triage-column {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    min-width: 0;
-  }
-
-  .triage-column > .panel-subhead,
-  .triage-column > .empty {
-    flex-basis: 100%;
-  }
-
-  @media (min-width: 600px) {
-    .triage {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0.5rem;
-    }
-
-    .triage-column {
-      flex-direction: column;
-      flex-wrap: nowrap;
-    }
-  }
-
-  .triage-column .panel-subhead {
-    margin: 0 0 0.2rem;
-  }
-
-  .triage-column .empty {
-    margin: 0;
-  }
-
-  /* A chip: dot and name, cut short with "…" when the column is narrow. */
-  .area-chip {
-    justify-content: flex-start;
-    min-width: 0;
-    min-height: 2.25rem;
-  }
-
-  .area-chip-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  /* ---------- The timeline ---------- */
-
-  .timeline-scroll {
-    overflow-x: auto;
-    padding-bottom: 0.5rem;
-  }
-
-  /* The name column on the left stays put while the lanes scroll. */
-  .timeline {
-    --name-width: 8.5rem;
-    width: calc(var(--name-width) + var(--track-width));
-  }
-
-  /* A narrower name column on a phone leaves more of the lanes in view. */
-  @media (max-width: 600px) {
-    .timeline {
-      --name-width: 6rem;
-    }
-  }
-
-  .lane {
-    display: flex;
-    align-items: center;
-    height: 2.25rem;
-  }
-
-  .lane-name {
-    position: sticky;
-    left: 0;
-    z-index: 2;
-    flex: 0 0 var(--name-width);
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    height: 100%;
-    padding-right: 0.5rem;
-    background: var(--card);
-    font-size: 0.8rem;
-    font-weight: 500;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .lane-track {
-    position: relative;
-    height: 100%;
-    flex-shrink: 0;
-    border-bottom: 1px dashed var(--border);
-  }
-
-  .timeline-head {
-    height: 1.75rem;
-  }
-
-  .timeline-head .lane-track {
-    border-bottom: 1px solid var(--border);
-  }
-
-  .month-tick {
-    position: absolute;
-    top: 0;
-    padding-left: 0.3rem;
-    border-left: 1px solid var(--foreground);
-    font-size: 0.75rem;
-    font-weight: 600;
-    height: 100%;
-  }
-
-  .week-tick {
-    position: absolute;
-    bottom: 0;
-    height: 0.4rem;
-    border-left: 1px solid var(--muted-foreground);
-  }
-
-  .timeline-lanes {
-    position: relative;
-  }
-
-  /* Away bands and today's line, laid over every lane at once. */
-  .timeline-overlay {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: var(--name-width);
-    pointer-events: none;
-  }
-
-  .away-band {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    background-image: repeating-linear-gradient(
-      135deg,
-      color-mix(in oklch, var(--foreground) 14%, transparent) 0 4px,
-      transparent 4px 9px
-    );
-  }
-
-  .today-line {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 2px;
-    margin-left: -1px;
-    background: var(--destructive);
-  }
-
-  .lane-bar {
-    position: absolute;
-    top: 50%;
-    height: 0.6rem;
-    transform: translateY(-50%);
-    border-radius: 999px;
-    opacity: 0.35;
-  }
-
-  /* Deadlines are round, one-off events square: told apart by shape. */
-  .marker {
-    position: absolute;
-    top: 50%;
-    z-index: 1;
-    width: 10px;
-    height: 10px;
-    transform: translateY(-50%);
-    background: var(--foreground);
-    border: 2px solid var(--card);
-  }
-
-  .marker-deadline {
-    border-radius: 50%;
-  }
-
-  .marker-event {
-    border-radius: 1px;
-  }
-
-  .marker-label {
-    position: absolute;
-    top: 50%;
-    z-index: 1;
-    transform: translateY(-50%);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    font-size: 0.7rem;
-    line-height: 1;
-  }
-
-  /* ---------- Outcomes ---------- */
-
-  .outcome {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.6rem;
-    padding: 0.4rem 0;
-  }
-
-  .outcome .dot {
-    margin-top: 0.35rem;
-  }
-
-  .outcome-text {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    font-size: 0.875rem;
-  }
-
-  .outcome-name {
-    font-weight: 600;
-  }
-
-  .outcome-form {
-    display: flex;
-    gap: 0.4rem;
-  }
-
-  .muted-text {
-    color: var(--muted-foreground);
-  }
-
-  /* ---------- Phase 16: the Insights screen ---------- */
-
-  .stat-tiles {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.6rem;
-    margin-bottom: 1rem;
-  }
-
-  @media (min-width: 900px) {
-    .stat-tiles {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-  }
-
-  .stat-label {
-    font-size: 0.75rem;
-    color: var(--muted-foreground);
-  }
-
-  /* The headline number of a tile. Long Area names wrap rather than
-     push the tile wider. */
-  .stat-value {
-    font-size: 1.25rem;
-    font-weight: 600;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .stat-detail {
-    font-size: 0.8rem;
-    color: var(--muted-foreground);
-  }
-
-  .insights-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  @media (min-width: 900px) {
-    .insights-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      align-items: start;
-    }
-  }
-
-  /* One bar, split by category. The 2px gaps and the thin outline keep
-     light colours (Meals' yellow) visible against the card. */
-  .split-bar {
-    display: flex;
-    gap: 2px;
-    height: 1.25rem;
-    margin-bottom: 0.75rem;
-  }
-
-  .split-segment {
-    min-width: 4px;
-    border-radius: 4px;
-    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 18%, transparent);
-  }
-
-  .legend,
-  .top-labels {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    font-size: 0.875rem;
-  }
-
-  .legend li,
-  .top-labels li {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .legend-name {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .legend-value {
-    color: var(--muted-foreground);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .top-labels {
-    counter-reset: rank;
-  }
-
-  .top-labels li::before {
-    counter-increment: rank;
-    content: counter(rank);
-    width: 1.25rem;
-    color: var(--muted-foreground);
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* Planned vs actual: the budget as an outline, tracked time filled in. */
-  .area-bars {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .area-bar-row {
-    display: grid;
-    grid-template-columns: minmax(0, 7rem) minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.875rem;
-  }
-
-  .area-bar-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .area-bar-track {
-    position: relative;
-    height: 0.85rem;
-  }
-
-  .area-bar-plan,
-  .area-bar-fill {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    border-radius: 4px;
-  }
-
-  .area-bar-plan {
-    border: 1.5px solid var(--muted-foreground);
-  }
-
-  .area-bar-fill {
-    top: 3px;
-    bottom: 3px;
-    left: 3px;
-    max-width: calc(100% - 3px);
-    background: var(--primary);
-  }
-
-  .area-bar-value {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  /* Fourteen small bars, one per day. */
-  .switch-bars {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(14, minmax(0, 1fr));
-    gap: 2px;
-    height: 6rem;
-  }
-
-  .switch-day {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .switch-bar {
-    width: 100%;
-    max-width: 1.5rem;
-    min-height: 2px;
-    border-radius: 4px 4px 0 0;
-    background: var(--muted-foreground);
-  }
-
-  .switch-day.busy .switch-bar {
-    background: var(--warn);
-  }
-
-  .switch-count {
-    font-size: 0.65rem;
-    color: var(--muted-foreground);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .switch-letter {
-    font-size: 0.65rem;
-    color: var(--muted-foreground);
-  }
-
-  /* ---------- Phase 17 ---------- */
-
-  .data-text {
-    max-height: 10rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 0.75rem;
-  }
-
-  .data-import {
-    margin-top: 0.75rem;
-  }
 }
-

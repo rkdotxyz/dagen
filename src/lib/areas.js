@@ -15,6 +15,7 @@
   lists and hand back new ones; App decides what to keep.
 */
 
+import { lifeFromCategory } from '../config.js'
 import { AREA_DEFAULTS } from './migrate.js'
 import { toISODate } from './dates.js'
 
@@ -31,6 +32,8 @@ export const STATUS_NAMES = {
 export function createArea(details, id, now = new Date()) {
   return {
     ...AREA_DEFAULTS,
+    // Its life area, unless chosen: a guess from the category.
+    life: lifeFromCategory(details.categoryId),
     ...details,
     id: id,
     name: details.name.trim(),

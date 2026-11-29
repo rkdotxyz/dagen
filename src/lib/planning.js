@@ -131,3 +131,13 @@ export function freeNote(summary) {
   if (summary.free < -0.01) return `over ${formatHours(-summary.free)}`
   return `${formatHours(Math.max(summary.free, 0))} free`
 }
+
+// Everything on one day, tasks and busy events together: timed things in
+// clock order, then "any time" ones. Used by the Week and Day screens.
+export function itemsOn(day, tasks, busy = []) {
+  const clock = (item) => {
+    const start = item.start ? item.start.slice(11, 16) : null
+    return start === null ? 24 * 60 : Number(start.slice(0, 2)) * 60 + Number(start.slice(3))
+  }
+  return [...tasks, ...busy].filter((item) => dayOf(item) === day).sort((a, b) => clock(a) - clock(b))
+}

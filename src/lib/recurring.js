@@ -21,7 +21,13 @@ export function skipKey(templateId, day) {
 }
 
 // Is this chore due on this day?
+//
+// Since the Horizon layout a rule can also have a first day (startDay)
+// and a last one (until), both optional: "KTH lecture, every Tuesday,
+// until 17 Dec". Rules saved before that have neither and run forever.
 export function isDue(template, day) {
+  if (template.startDay && day < template.startDay) return false
+  if (template.until && day > template.until) return false
   if (template.repeat === 'daily') return true
   return weekdayIndex(day) === template.weekday
 }

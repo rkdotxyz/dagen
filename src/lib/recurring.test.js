@@ -120,3 +120,18 @@ describe('Phase 11 fields on chore copies', () => {
     expect(missingTasks([cook], monday, [loose], [])).toHaveLength(1)
   })
 })
+
+describe('a rule with a first and last day', () => {
+  const lecture = { ...laundry, id: 'lec', weekday: 1, startDay: '2026-10-06', until: '2026-10-20' }
+
+  test('is only due between them, both included', () => {
+    expect(isDue(lecture, '2026-09-29')).toBe(false) // a Tuesday before it starts
+    expect(isDue(lecture, '2026-10-06')).toBe(true)
+    expect(isDue(lecture, '2026-10-20')).toBe(true)
+    expect(isDue(lecture, '2026-10-27')).toBe(false) // after the last day
+  })
+
+  test('rules without them run forever, as before', () => {
+    expect(isDue(laundry, '2030-01-05')).toBe(true)
+  })
+})

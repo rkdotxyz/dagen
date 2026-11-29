@@ -8,7 +8,10 @@
 */
 
 import { describe, expect, test } from 'vitest'
+import { LIFE_AREAS } from '../config.js'
 import {
+  plannedByLife,
+  trackedByLife,
   BUSY_SWITCHING,
   areasPerDay,
   balanceScore,
@@ -64,7 +67,8 @@ describe('ranges', () => {
   test('week, month and quarter around today', () => {
     expect(week).toEqual({ from: '2026-11-23', to: '2026-11-29', name: 'This week', within: 'this week' })
     expect(periodRange('month', today)).toMatchObject({ from: '2026-11-01', to: '2026-11-30', name: 'November' })
-    expect(periodRange('quarter', today)).toMatchObject({ from: '2026-11-01', to: '2027-01-31', name: 'Nov – Jan' })
+    // Changed for the Horizon layout (on purpose): a calendar quarter.
+    expect(periodRange('quarter', today)).toMatchObject({ from: '2026-10-01', to: '2026-12-31', name: 'Oct – Dec' })
   })
 })
 
@@ -211,5 +215,27 @@ describe('shares, balance and the headline', () => {
     )
     expect(insightsHeadline(week, { classes: 1 }, {})).toBe('This week went to Classes')
     expect(insightsHeadline(week, {}, planned)).toBe('Nothing tracked this week yet')
+  })
+})
+
+describe('by life area', () => {
+  const lifeAreas = [area('rk', { life: 'making' }), area('kth', { life: 'study' }), area('int', { life: 'career' })]
+
+  test('entries and tasks take their Area\'s life area, or their category\'s', () => {
+    const inWeek = [
+      entry('a', '2026-11-24T09:00', '2026-11-24T11:00', { areaId: 'rk' }),
+      entry('b', '2026-11-24T11:00', '2026-11-24T12:00', { areaId: 'kth' }),
+      entry('c', '2026-11-24T12:00', '2026-11-24T12:30', { categoryId: 'chores' }), // no Area: Life
+    ]
+    expect(trackedByLife(inWeek, lifeAreas)).toEqual({ making: 2, study: 1, life: 0.5 })
+
+    const tasks = [task('t', { day: '2026-11-24', durationMin: 60, areaId: 'int' })]
+    expect(plannedByLife(week, tasks, today, lifeAreas)).toEqual({ career: 1 })
+  })
+
+  test('the headline speaks in life areas', () => {
+    expect(insightsHeadline(periodRange('month', today), { study: 4, making: 3, career: 0.2 }, { career: 2 }, LIFE_AREAS)).toBe(
+      'November went to Study and Making; Career got 3%',
+    )
   })
 })
